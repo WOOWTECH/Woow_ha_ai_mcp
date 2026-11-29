@@ -431,7 +431,7 @@
   {
     "name": "ha_config_get_automation",
     "title": "Get Automation Config",
-    "description": "Get a Home Assistant automation's stored configuration.\n\n`config` is the body Home Assistant stores, as it stores it; its\n`config_hash` stays the same across reads of an unchanged automation.\n`entity` is the automation's entity registry row, `validation` holds\nHome Assistant's status and error when the automation failed to load\n(None when it loaded), and `references` lists the entities, devices,\nareas, floors, labels and blueprint it uses. `references` is None\nwithout the ha_mcp_tools component's automation_config bridge and\nwhile Home Assistant has not loaded the automation (disabled, or it\nfailed to load); `warnings` says which. Without the bridge, `related`\nholds Home Assistant's Related set for the automation instead, keyed\nby item type: what it uses plus their devices, areas, floors and\nintegrations. `automation_id` is the resolved entity_id, falling back\nto the input.\n\nWith `hash_only=True`, return only the action, resolved automation_id\nand config_hash. Use this hash for `python_transform`, which edits the\nstored body. For a full `config` write, read the full config and base\nthe replacement on it; a hash alone does not prevent lost edits.\n\nEXAMPLES:\n- Get hash for a transform: ha_config_get_automation(\"automation.morning_routine\", hash_only=True)\n- Get automation: ha_config_get_automation(\"automation.morning_routine\")\n- Get by config id: ha_config_get_automation(\"1712345678901\")\n\nFor comprehensive automation documentation, use ha_get_skill_guide.",
+    "description": "Get a Home Assistant automation's configuration.\n\n`config` is the body Home Assistant stores, as it stores it; its\n`config_hash` stays the same across reads of an unchanged automation.\n`source.kind` is `storage` for an automation the UI and the config\ntools store, and `yaml` for one from a package or another YAML file:\n`config` is then the definition Home Assistant has loaded, `source`\nnames its file and line, and the config tools cannot change it.\n`entity` is the automation's entity registry row, `validation` holds\nHome Assistant's status and error when the automation failed to load\n(None when it loaded), and `references` lists the entities, devices,\nareas, floors, labels and blueprint it uses. `references` is None\nwithout the ha_mcp_tools component's automation_config bridge and\nwhile Home Assistant has not loaded the automation (disabled, or it\nfailed to load); `warnings` says which. Without the bridge, `related`\nholds Home Assistant's Related set for the automation instead, keyed\nby item type: what it uses plus their devices, areas, floors and\nintegrations. `automation_id` is the resolved entity_id, falling back\nto the input.\n\nWith `hash_only=True`, return only the action, resolved automation_id\nand config_hash. Use this hash for `python_transform`, which edits the\nstored body. For a full `config` write, read the full config and base\nthe replacement on it; a hash alone does not prevent lost edits.\n\nEXAMPLES:\n- Get hash for a transform: ha_config_get_automation(\"automation.morning_routine\", hash_only=True)\n- Get automation: ha_config_get_automation(\"automation.morning_routine\")\n- Get by config id: ha_config_get_automation(\"1712345678901\")\n\nFor comprehensive automation documentation, use ha_get_skill_guide.",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -1497,52 +1497,27 @@
   {
     "name": "ha_manage_energy_prefs",
     "title": "Manage Energy Dashboard Preferences",
-    "description": "Manage the Home Assistant Energy Dashboard preferences: grid / solar /\nbattery / gas / water energy sources, device consumption sensors for\nelectricity and water, and cost tariffs.\n\nWHEN NOT TO USE:\n- To create the underlying statistics themselves — they must already\n  exist as HA entities before being referenced here; create them via\n  the relevant integration's config flow first.\n\nWHEN TO USE:\n- mode='get' / 'set': inspect or replace the full Energy Dashboard\n  config. Use 'set' for bulk edits or anything touching multiple\n  top-level keys at once.\n- mode='add_device' / 'remove_device': add or remove a single\n  device-consumption entry. The tool performs a fresh read-modify-write\n  internally.\n- mode='add_source': append a single entry to ``energy_sources``.\n  Same internal read-modify-write.\n\nRELATED TOOLS: Use ha_get_history(source=\"statistics\") with the returned\nstatistic IDs for consumption, totals, and trends. Metadata comes directly\nfrom the running Core, including stored and display units.\n\nCAVEATS:\n- ``energy/save_prefs`` has per-key FULL-REPLACE semantics. Passing\n  ``{\"device_consumption\": [<one entry>]}`` deletes every other device\n  the user had configured — silently, with no error.\n- The per-key ``config_hash`` form lets an agent submit only the\n  top-level key it wants to change: ``config`` keys must equal the dict\n  keys, and a per-key submission still fully replaces\n  that key's value. A mismatch on any locked key returns\n  ``RESOURCE_LOCKED`` with the offending keys in ``mismatched_keys``.\n- ``dry_run=True`` skips the hash check entirely for both forms.\n- Writes need an administrator token; Home Assistant rejects the save\n  otherwise.\n- After a successful write, the tool calls ``energy/validate`` and\n  returns residual issues (missing stats, unit mismatches) as\n  ``post_save_validation_errors``; the save persists regardless —\n  correct the config and write again if needed.\n- 'add_source' rejects duplicates by ``(type, stat_energy_from)`` for\n  solar/battery/gas/water; grid entries are appended without a duplicate\n  check (multiple grid variants are legitimate), so the caller\n  de-duplicates grid sources.\n\nEXAMPLES:\n- ha_manage_energy_prefs(mode=\"get\", include_schema=True)\n- Preview a device: ha_manage_energy_prefs(mode=\"add_device\", stat_consumption=\"sensor.fridge_energy\", dry_run=True)\n- Remove a device: ha_manage_energy_prefs(mode=\"remove_device\", stat_consumption=\"sensor.fridge_energy\")",
+    "description": "Manage the Home Assistant Energy dashboard preferences.\n\nThe preferences are the dashboard's energy sources (grid, solar,\nbattery, gas, water, home) and its device consumption lists.\n\nWHEN NOT TO USE:\n- To create the statistics themselves: integrations and sensors\n  provide them, and they must exist before they are referenced here.\n\nWHEN TO USE:\n- To add, change or remove one source or device: read its list with\n  mode='get', edit it, and send that key back with its\n  config_hash_per_key entry, as Settings > Energy does. A key with no\n  entry there (nothing saved yet) is sent with the full config_hash.\n- To add a meter that is not in the dashboard yet: mode='get' with\n  include_suggestions=True names the slots each suggested meter fills.\n\nRELATED TOOLS: Use ha_get_history(source=\"statistics\") with the returned\nstatistic IDs for consumption, totals, and trends. Metadata comes directly\nfrom the running Core, including stored and display units.\n\nCAVEATS:\n- Core replaces each submitted key whole: a list sent with one entry\n  removes every other entry of that key.\n- A config_hash that no longer matches is refused with RESOURCE_LOCKED\n  (the offending keys in mismatched_keys) and nothing is saved.\n- Writes need an administrator token; Home Assistant rejects the save\n  otherwise.\n- After a save, the tool calls ``energy/validate`` and returns its\n  issues (missing statistics, unit mismatches) as\n  ``post_save_validation_errors``; the save stands regardless.\n\nEXAMPLES:\n- ha_manage_energy_prefs(mode=\"get\", include_schema=True)\n- Add a gas device after a get: ha_manage_energy_prefs(mode=\"set\", config={\"device_consumption_gas\": [<existing entries>, {\"stat_consumption\": \"sensor.boiler_gas\"}]}, config_hash={\"device_consumption_gas\": \"<its config_hash_per_key value>\"})",
     "inputSchema": {
       "properties": {
         "mode": {
-          "type": "Literal['get', 'set', 'add_device', 'remove_device', 'add_source']",
-          "description": "Operation mode. Primitives: 'get' reads the current prefs; 'set' writes a full prefs payload."
+          "type": "Literal['get', 'set']",
+          "description": "'get' reads the preferences; 'set' saves the top-level keys passed in config."
         },
         "config": {
           "type": "dict[str, Any] | None",
-          "description": "Full prefs payload for mode='set'. Must contain the top-level keys you intend to replace: 'energy_sources', 'device_consumption', 'device_consumption_water'. Any omitted key is preserved. Call with mode='get' first, mutate the returned config, then pass the whole object back. Ignored by convenience modes.",
+          "description": "Top-level keys to save for mode='set', each with its whole new value: a list from mode='get' with entries added, changed or removed. Keys left out are kept as they are.",
           "default": null
         },
         "config_hash": {
           "type": "str | dict[str, str] | None",
-          "description": "Hash from a previous mode='get' call. REQUIRED for mode='set' unless dry_run=True. Two forms: str (full-blob lock) or dict (per-key lock, taken from the config_hash_per_key field of mode='get'). Pass the dict form as a native object, NOT a JSON-encoded string — a stringified dict is treated as a full-blob token and will report RESOURCE_LOCKED; clients that can only send strings should use the str full-blob form. Ignored by convenience modes.",
+          "description": "Hash from a previous mode='get' call. REQUIRED for mode='set' unless dry_run=True. Two forms: str (full-blob lock) or dict (per-key lock, taken from the config_hash_per_key field of mode='get', with exactly the keys in config). Pass the dict form as a native object, NOT a JSON-encoded string — a stringified dict is treated as a full-blob token and will report RESOURCE_LOCKED; clients that can only send strings should use the str full-blob form.",
           "default": null
         },
         "dry_run": {
           "type": "bool",
           "description": "If True, preview without saving. With the component, validates the complete proposal through Core's registered save schema. Without that capability, explicitly reports proposal validation unavailable. Semantic energy/validate checks persisted state only.",
           "default": false
-        },
-        "stat_consumption": {
-          "type": "str | None",
-          "description": "Statistic entity_id for mode='add_device' / 'remove_device' (e.g. 'sensor.fridge_energy'). Required for those modes; ignored otherwise.",
-          "default": null
-        },
-        "name": {
-          "type": "str | None",
-          "description": "Display name for mode='add_device'; ignored otherwise.",
-          "default": null
-        },
-        "included_in_stat": {
-          "type": "str | None",
-          "description": "'Parent' statistic for mode='add_device'. Set this to a statistic that already INCLUDES this device's consumption (e.g., a whole-home or circuit-level meter that this device feeds into). The Energy Dashboard will subtract this device's reading from the parent so the parent's contribution is not double-counted. Ignored otherwise.",
-          "default": null
-        },
-        "water": {
-          "type": "bool",
-          "description": "If True, mode='add_device' / 'remove_device' targets 'device_consumption_water' instead of 'device_consumption'.",
-          "default": false
-        },
-        "source": {
-          "type": "dict[str, Any] | None",
-          "description": "Single native energy_sources entry for mode='add_source'. Use mode='get', include_schema=True to inspect the running Core's fields and requirements; dry_run=True validates without saving.",
-          "default": null
         },
         "include_schema": {
           "type": "bool",
@@ -1552,6 +1527,11 @@
         "include_statistics": {
           "type": "bool",
           "description": "With mode='get', include native recorder metadata and resolved output units for all configured statistic references. Ignored for other modes.",
+          "default": false
+        },
+        "include_suggestions": {
+          "type": "bool",
+          "description": "With mode='get', include the energy, gas and water meters Settings > Energy suggests adding (energy_suggestions): each statisticId with the slots it can fill, and editors, which names the source or device kind and field each slot fills. Dismissing is per person in Settings > Energy; the read leaves out the meters dismissed by the Home Assistant account HA-MCP connects as (dismissed_by), which may not be the person using the panel. Computed by the installed frontend through the component; Home Assistant 2026.12 and later.",
           "default": false
         }
       },
@@ -1762,7 +1742,7 @@
   {
     "name": "ha_delete_file",
     "title": "Delete File",
-    "description": "Delete a file from allowed directories in the Home Assistant config.\n\nha_manage_backup(scope=\"edits\") can restore a text file from its most\nrecent auto-backup snapshot; a binary file has no snapshot and its\ndeletion is permanent. Allowed directories:\n`www/`, `themes/`, `custom_templates/`, `dashboards/`, plus any custom\ndirectories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`) configured\nin the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised.\nConfiguration files cannot be deleted; path traversal (../) is blocked.\n\nEXAMPLE: ha_delete_file(path=\"www/deprecated-style.css\", confirm=True)",
+    "description": "Delete a file from allowed directories in the Home Assistant config.\n\nha_manage_backup(scope=\"edits\") can restore a text file from its most\nrecent auto-backup snapshot; a binary file has no snapshot and its\ndeletion is permanent. Allowed directories:\n`www/`, `themes/`, `custom_templates/`, `dashboards/`, plus any custom\ndirectories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`) configured\nin the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised.\nConfiguration files cannot be deleted; path traversal (../) is blocked.\nA deleted theme or custom template is reloaded; a YAML dashboard or\ndashboard resource that still loads the file is named in a warning.\n\nEXAMPLE: ha_delete_file(path=\"www/deprecated-style.css\", confirm=True)",
     "inputSchema": {
       "properties": {
         "path": {
@@ -1867,7 +1847,7 @@
   {
     "name": "ha_write_file",
     "title": "Write File",
-    "description": "Write a file to allowed directories in the Home Assistant config.\n\nCreates or updates files (custom CSS/JS for dashboards, Jinja2 macro\ntemplates, theme YAML) in restricted directories only.\n\nNot for configuration: use ha_config_set_yaml for configuration.yaml and\npackages, and ha_config_set_automation, ha_config_set_script,\nha_config_set_scene or ha_config_set_dashboard for storage-mode items.\n\n**Allowed Write Directories:**\n- `www/` - Web assets for dashboards\n- `themes/` - Theme YAML files\n- `custom_templates/` - Jinja2 template files\n- `dashboards/` - YAML-mode dashboard files\n- Plus custom directories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`)\n  from the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised\nConfiguration files (configuration.yaml, etc.) cannot be written; path\ntraversal (../) is blocked.\n\nText content only. Overwriting a file that currently holds binary\ncontent still succeeds, but its prior bytes cannot be captured by\nauto-backup (only modifications/deletions of text files are\nsnapshotted); the skip is logged, the write is not blocked.\n\nWith edits, nothing is saved unless every edit applies, and the rest of\nthe file, line endings included, stays as it is. ha_read_file shows a\nCRLF file with LF; edits to it match either way. In a file that mixes\nCRLF and LF, a multi-line 'old' matches only lines stored with the line\nending it uses.\n\nAfter a write, the response says what Home Assistant needs before it\nuses the file: a theme or custom template is reloaded (post_action,\nreload_service), a custom template Home Assistant cannot load (not\n*.jinja, or over its size limit) gets a warning, and a dashboards/ file\nlists the YAML dashboards that name it as their file (dashboards); they\nreread it when next opened. A file a dashboard !includes is not checked.\n\nEXAMPLE: ha_write_file(path=\"custom_templates/formatters.jinja\", content=\"{% macro shout(text) %}{{ text | upper }}{% endmacro %}\")\nEXAMPLE: ha_write_file(path=\"www/card.js\", edits=[{\"old\": \"const REFRESH = 30000;\", \"new\": \"const REFRESH = 10000;\"}])",
+    "description": "Write a file to allowed directories in the Home Assistant config.\n\nCreates or updates files (custom CSS/JS for dashboards, Jinja2 macro\ntemplates, theme YAML) in restricted directories only.\n\nNot for configuration: use ha_config_set_yaml for configuration.yaml and\npackages, and ha_config_set_automation, ha_config_set_script,\nha_config_set_scene or ha_config_set_dashboard for storage-mode items.\n\n**Allowed Write Directories:**\n- `www/` - Web assets for dashboards\n- `themes/` - Theme YAML files\n- `custom_templates/` - Jinja2 template files\n- `dashboards/` - YAML-mode dashboard files\n- Plus custom directories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`)\n  from the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised\nConfiguration files (configuration.yaml, etc.) cannot be written; path\ntraversal (../) is blocked.\n\nText content only. Overwriting a file that currently holds binary\ncontent still succeeds, but its prior bytes cannot be captured by\nauto-backup (only modifications/deletions of text files are\nsnapshotted); the skip is logged, the write is not blocked.\n\nWith edits, nothing is saved unless every edit applies, and the rest of\nthe file, line endings included, stays as it is. ha_read_file shows a\nCRLF file with LF; edits to it match either way. In a file that mixes\nCRLF and LF, a multi-line 'old' matches only lines stored with the line\nending it uses.\n\nAfter a write, the response says what Home Assistant needs before it\nuses the file: a theme or custom template is reloaded (post_action,\nreload_service), a custom template Home Assistant cannot load (not\n*.jinja, or over its size limit) gets a warning, as does a www/ file\nthat /local/ serves only after a restart, and a dashboards/ file lists the\nYAML dashboards that name it as their file (dashboards); they reread it\nwhen next opened. A file a dashboard !includes is not checked.\n\nEXAMPLE: ha_write_file(path=\"custom_templates/formatters.jinja\", content=\"{% macro shout(text) %}{{ text | upper }}{% endmacro %}\")\nEXAMPLE: ha_write_file(path=\"www/card.js\", edits=[{\"old\": \"const REFRESH = 30000;\", \"new\": \"const REFRESH = 10000;\"}])",
     "inputSchema": {
       "properties": {
         "path": {
@@ -2434,7 +2414,7 @@
   {
     "name": "ha_get_automation_traces",
     "title": "Get Automation Traces",
-    "description": "Get execution traces for automations and scripts to debug issues.\n\nTraces show what triggered a run, which conditions passed or failed,\nwhich actions executed, any errors, and variable values during\nexecution. Home Assistant keeps only the most recent runs of each\nautomation or script (its stored_traces setting), so older runs are\nnot available.\n\nDo not use this tool for general log history or recorder statistics;\nuse `ha_get_logs` for logs and `ha_get_history` for history/statistics.\n\nUSAGE MODES:\n1. List recent traces (omit run_id and context_id).\n   ha_get_automation_traces(\"automation.motion_light\")\n   ha_get_automation_traces(domain=\"automation\")\n2. Get a detailed trace (provide run_id): returns Core's extended trace\n   dict unchanged, including config, raw step trace, context, errors\n   and variables. Pass `sections` to keep only named top-level keys\n   (plus 'logbook' for the run's logbook); a requested name the run\n   lacks is reported in `warnings` and the run's own keys are listed.\n   An empty `sections` string means omitted.\n   ha_get_automation_traces(\"automation.motion_light\", run_id=\"1705312800.123456\")\n   ha_get_automation_traces(domain=\"automation\", item_id=\"uid\", run_id=\"...\")\n3. Resolve a trace by context (provide context_id): the response\n   selects Core's run for that context and reports `context_match` as\n   `trace` or `parent`. With the ha_mcp_tools component,\n   `context_other_matches` lists the other runs that matched the\n   context id (own or triggering parent); Core's own `trace/contexts`\n   keeps one run per context id. A context Core does not hold is\n   reported as not found with a hint that the component resolves\n   triggering (parent) contexts.\n   ha_get_automation_traces(context_id=\"01J...\")\n\nRESPONSE FIELDS:\n- A detail response is Core's extended `trace/get` dict: `config`,\n  `trace`, `context`, `timestamp`, `state`, `error`,\n  `script_execution`, `blueprint_inputs` and any run-specific fields.\n- `success`, `run_id`, `domain` and `item_id` identify the run.\n  `entity_id` is present when the caller supplied it; a context-only\n  lookup returns Core's `domain`/`item_id` instead of inventing one.\n- `context_match` is `trace` or `parent`; `context_scanned` reports\n  how many stored runs the ha_mcp_tools component inspected while\n  resolving the context id, and is 0 when Core's own-context map\n  answered.\n- `logbook_entries`, `logbook_transport`, `logbook_total` and\n  `logbook_truncated` describe the run's logbook rows.",
+    "description": "Get execution traces for automations and scripts to debug issues.\n\nTraces show what triggered a run, which conditions passed or failed,\nwhich actions executed, any errors, and variable values during\nexecution. Home Assistant keeps only the most recent runs of each\nautomation or script (its stored_traces setting), so older runs are\nnot available.\n\nDo not use this tool for general log history or recorder statistics;\nuse `ha_get_logs` for logs and `ha_get_history` for history/statistics.\n\nUSAGE MODES:\n1. List recent traces (omit run_id and context_id).\n   ha_get_automation_traces(\"automation.motion_light\")\n   ha_get_automation_traces(domain=\"automation\")\n2. Get a detailed trace (provide run_id): returns Core's extended trace\n   dict unchanged, including config, raw step trace, context, errors\n   and variables. Pass `sections` to keep only named top-level keys\n   (plus 'logbook' for the run's logbook); a requested name the run\n   lacks is reported in `warnings` and the run's own keys are listed.\n   An empty `sections` string means omitted.\n   ha_get_automation_traces(\"automation.motion_light\", run_id=\"1705312800.123456\")\n   ha_get_automation_traces(domain=\"automation\", item_id=\"uid\", run_id=\"...\")\n3. Resolve a trace by context (provide context_id): the response\n   selects Core's run for that context and reports `context_match` as\n   `trace` or `parent`. With the ha_mcp_tools component,\n   `context_other_matches` lists the other runs that matched the\n   context id (own or triggering parent); Core's own `trace/contexts`\n   keeps one run per context id. A context Core does not hold is\n   reported as not found with a hint that the component resolves\n   triggering (parent) contexts.\n   ha_get_automation_traces(context_id=\"01J...\")\n\nRESPONSE FIELDS:\n- A detail response is Core's extended `trace/get` dict: `config`,\n  `trace`, `context`, `timestamp`, `state`, `error`,\n  `script_execution`, `blueprint_inputs` and any run-specific fields.\n- `success`, `run_id`, `domain` and `item_id` identify the run.\n  `entity_id` is present when the caller supplied it; a context-only\n  lookup returns Core's `domain`/`item_id` instead of inventing one.\n- `context_match` is `trace` or `parent`; `context_scanned` reports\n  how many stored runs the ha_mcp_tools component inspected while\n  resolving the context id, and is 0 when Core's own-context map\n  answered.\n- `logbook_entries`, `logbook_transport`, `logbook_total` and\n  `logbook_truncated` describe the run's logbook rows. `logbook_total`\n  is null only when the read stopped before counting them all; then\n  `logbook_total_lower_bound` says how many were seen. Read the rest\n  of a truncated run with ha_get_logs(source='logbook', context_id=...).",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -2510,12 +2490,13 @@
   {
     "name": "ha_get_history",
     "title": "Get Entity History or Statistics",
-    "description": "Get historical data from Home Assistant's recorder.\n\nWHEN NOT TO USE:\nFor current values, use ha_get_state. To inspect Energy Dashboard\npreferences and configured statistics, use\nha_manage_energy_prefs(mode=\"get\", include_statistics=True). To list or\nsearch the recorder's statistics (a meter's statistic ID by name or\nalias), see Core's issues with them, or change recorded data, use\nha_manage_logs.\n\nWHEN TO USE:\nUse source=\"history\" (default) to troubleshoot why a value changed, check\nevent sequences, or analyze recent patterns. Use summary=True when the\nquestion needs a count or a duration (\"was it ever unavailable?\") rather\nthan the rows. Use source=\"statistics\" for long-term trends and period\naverages.\n\nCAVEATS:\nWhen the recorder holds less than the requested window, the rows it has\ncome back with the reason in warnings.\nHistory rows rename Core's compact keys once: s -> state, a -> attributes,\nlu -> last_updated, lc -> last_changed. History event times are ISO strings\nin HA's timezone (UTC if unavailable). When Core omits lc, last_changed\nfalls back to last_updated; this may not be the actual state-change time\nwith significant_changes_only (default) or a window-start snapshot.\nAttributes and unknown fields pass through unchanged.\nStatistics timestamps use Unix milliseconds. Minimal history may omit attributes.\nNo duplicate compact aliases are added. include_schema=True\nretains core_contract even when fields selects other data keys.\n\nOutput units come from\nCore recorder metadata and reflect its display-unit conversion; unresolved\nunits include a reason. statistics_metadata preserves Core's native fields.\n\nAll data is fetched from HA before slicing; limit/offset are client-side.\nWith multiple entity_ids, offset must be 0 — use a single entity_id for\noffset > 0. Use has_more and next_offset from the response to paginate.\nsummary=True does not combine with offset > 0.\nAdministrators can optionally enable recorder workload guardrails in\nAdvanced settings. When enabled, oversized entity/time workloads are\nrejected before the recorder query is issued; narrow the time range or\nentity list to stay within the budget. Calendar statistics may first\nread HA's configured timezone so the estimate follows local calendar\nboundaries.\n\nEXAMPLES:\n- ha_get_history(entity_ids=\"sensor.bedroom_temperature\", start_time=\"24h\")\n- Paginate oldest-first: ha_get_history(entity_ids=\"sensor.temperature\", start_time=\"7d\", limit=100, offset=100, order=\"asc\")\n- Time per state: ha_get_history(entity_ids=\"binary_sensor.door\", start_time=\"7d\", summary=True)\n- ha_get_history(source=\"statistics\", entity_ids=\"sensor.living_room_temperature\", start_time=\"6m\", period=\"month\", statistic_types=[\"mean\", \"min\", \"max\"])",
+    "description": "Get historical data from Home Assistant's recorder.\n\nWHEN NOT TO USE:\nFor current values, use ha_get_state. To inspect Energy Dashboard\npreferences and configured statistics, use\nha_manage_energy_prefs(mode=\"get\", include_statistics=True). To list or\nsearch the recorder's statistics (a meter's statistic ID by name or\nalias), see Core's issues with them, or change recorded data, use\nha_manage_logs.\n\nWHEN TO USE:\nUse source=\"history\" (default) to troubleshoot why a value changed, check\nevent sequences, or analyze recent patterns. Use summary=True when the\nquestion needs a count or a duration (\"was it ever unavailable?\") rather\nthan the rows. Use source=\"statistics\" for long-term trends and period\naverages.\n\nCAVEATS:\nWhen the recorder holds less than the requested window, the rows it has\ncome back with the reason in warnings.\nHistory rows rename Core's compact keys once: s -> state, a -> attributes,\nlu -> last_updated, lc -> last_changed. History event times are ISO strings\nin HA's timezone (UTC if unavailable). When Core omits lc, last_changed\nfalls back to last_updated; this may not be the actual state-change time\nwith significant_changes_only (default) or a window-start snapshot.\nAttributes and unknown fields pass through unchanged.\nStatistics timestamps use Unix milliseconds. Minimal history may omit attributes.\nNo duplicate compact aliases are added. include_schema=True\nretains core_contract even when fields selects other data keys.\n\nOutput units come from\nCore recorder metadata and reflect its display-unit conversion; unresolved\nunits include a reason. statistics_metadata preserves Core's native fields.\n\nThe component pages and summarizes history inside the recorder executor; without it\nthe whole window is downloaded and a warning says so.\nWith multiple entity_ids, offset must be 0 — use a single entity_id for\noffset > 0. Use has_more and next_offset from the response to paginate.\nsummary=True does not combine with offset > 0.\nAdministrators can optionally enable recorder workload guardrails in\nAdvanced settings. When enabled, oversized entity/time workloads are\nrejected before the recorder query is issued; narrow the time range or\nentity list to stay within the budget. Calendar statistics may first\nread HA's configured timezone so the estimate follows local calendar\nboundaries.\n\nEXAMPLES:\n- ha_get_history(entity_ids=\"sensor.bedroom_temperature\", start_time=\"24h\")\n- Paginate oldest-first: ha_get_history(entity_ids=\"sensor.temperature\", start_time=\"7d\", limit=100, offset=100, order=\"asc\")\n- Time per state: ha_get_history(entity_ids=\"binary_sensor.door\", start_time=\"7d\", summary=True)\n- ha_get_history(source=\"statistics\", entity_ids=\"sensor.living_room_temperature\", start_time=\"6m\", period=\"month\", statistic_types=[\"mean\", \"min\", \"max\"])",
     "inputSchema": {
       "properties": {
         "entity_ids": {
-          "type": "str | list[str]",
-          "description": "Entity ID(s) to query. Can be a single ID, comma-separated string, or JSON array."
+          "type": "str | list[str] | None",
+          "description": "Entity ID(s) to query: a single ID, comma-separated string, or JSON array. Required unless target is given.",
+          "default": null
         },
         "source": {
           "type": "Literal['history', 'statistics']",
@@ -2534,8 +2515,13 @@
         },
         "minimal_response": {
           "type": "bool",
-          "description": "Return only states/timestamps without attributes. Ignored when source=\"statistics\"",
+          "description": "Core's compact rows: after an entity's first row, rows carry only the state and its time, and attribute-only updates are dropped. Rows of the domains in need_attribute_domains (see include_schema=True) keep attributes. Ignored when source=\"statistics\"",
           "default": true
+        },
+        "no_attributes": {
+          "type": "bool",
+          "description": "Read no state attributes at all, the first row and the need_attribute_domains rows included. Less recorder work.",
+          "default": false
         },
         "significant_changes_only": {
           "type": "bool",
@@ -2561,7 +2547,7 @@
         },
         "period": {
           "type": "str",
-          "description": "Aggregation period: \"5minute\", \"hour\", \"day\", \"week\", \"month\", \"year\". Ignored when source=\"history\"",
+          "description": "Aggregation period. See include_schema=True for the periods Core accepts. Ignored when source=\"history\"",
           "default": "day"
         },
         "statistic_types": {
@@ -2586,18 +2572,20 @@
         },
         "include_schema": {
           "type": "bool",
-          "description": "Include the running Core's native request schema when the component supports discovery.",
+          "description": "Include the running Core's native request schema when the component supports discovery; a history read also gets Core's need_attribute_domains.",
           "default": false
         },
         "core_options": {
           "type": "dict[str, Any] | None",
-          "description": "Additional native Core request fields, e.g. {'units': {'energy': 'MWh'}} for statistics. Core validates them. Cannot override fields controlled by the tool's parameters or query limits.",
+          "description": "Additional native Core request fields, e.g. {'units': {'energy': 'MWh'}} for statistics; a statistics summary also takes Core's {'calendar': {'period': 'month'}} or 'rolling_window' in place of the window. Core validates them. Cannot override fields controlled by the tool's parameters or query limits.",
+          "default": null
+        },
+        "target": {
+          "type": "dict[str, Any] | None",
+          "description": "Home Assistant target, combined with entity_ids: any of area_id, device_id, floor_id, label_id, entity_id, each an ID or a list. Core resolves it; IDs it cannot find come back in warnings.",
           "default": null
         }
-      },
-      "required": [
-        "entity_ids"
-      ]
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2613,27 +2601,27 @@
   {
     "name": "ha_get_logs",
     "title": "Get Logs",
-    "description": "Get Home Assistant logs from various sources.\n\nPrefer source='system' for triage: it returns HA's own deduplicated\nsystem_log entries with counts, first_occurred and the full exception\ntraceback, and its counts run since each error first occurred. error_log with\nstructured=True counts only what is inside the fetched window (reported\nas window_start/window_end; every install reads a capped window) and\ndrops tracebacks; structured=False returns the raw records instead, so\nit covers what falls outside system_log's WARNING+ in-memory buffer. Use\nstructured=True for the per-component rollup; in structured mode\nlimit/order do not apply: issues are ranked by count, then severity,\nthen recency, over a fixed deep window.\n\nRaw-text sources (error_log, supervisor, system_service) read a bounded\nwindow per call, so level/search filter and limit slice within that\nwindow only; window_lines reports the size requested. With hours_back,\nsupervisor and system_service read the journal's own time window\ninstead. Logbook and hours_back responses carry has_more plus a\npagination_hint; error_log, fault_log and supervisor/system_service\npage reads carry has_more with a next_offset to pass back while it\nstays true.",
+    "description": "Get Home Assistant logs from various sources.\n\nPrefer source='system' for triage: it returns HA's own deduplicated\nsystem_log entries with counts, first_occurred and the full exception\ntraceback, and its counts run since each error first occurred. error_log with\nstructured=True counts only what is inside the fetched window (reported\nas window_start/window_end; every install reads a capped window) and\ndrops tracebacks; structured=False returns the raw records instead, so\nit covers what falls outside system_log's WARNING+ in-memory buffer. Use\nstructured=True for the per-integration rollup; in structured mode\nlimit/order do not apply: issues are ranked by count, then severity,\nthen recency, over a fixed deep window.\n\nRaw-text sources (error_log, supervisor, system_service) read a bounded\nwindow per call, so level/search filter and limit slice within that\nwindow only; window_lines reports the size requested. With hours_back,\nsupervisor and system_service read the journal's own time window\ninstead. Logbook and hours_back responses carry has_more plus a\npagination_hint; error_log, fault_log and supervisor/system_service\npage reads carry has_more with a next_offset to pass back while it\nstays true.\n\nExact windows: start_time and end_time with a source return that\nsource's lines in the window. With sources they return one merged\ntimeline of records instead; pass next_start_time back as start_time\nto continue. boot, latest, identifier and listing take only limit,\nsearch and order.\n\nEXAMPLES:\n- Timeline: ha_get_logs(sources=[\"core\", \"supervisor\"],\n  start_time=\"2026-01-05T10:00:00+00:00\", end_time=\"2026-01-05T10:05:00+00:00\")\n- Core log of the previous boot: ha_get_logs(source=\"error_log\", boot=-1)",
     "inputSchema": {
       "properties": {
         "source": {
           "type": "Literal['logbook', 'system', 'error_log', 'supervisor', 'system_service', 'logger', 'fault_log']",
-          "description": "'logbook': entity state-change history. 'system': HA's structured system_log entries (errors, warnings) with full exception tracebacks; search also matches those exceptions. 'error_log': raw log text (home-assistant.log on container/pip installs; HA Core's journald stream on Supervisor-backed installs), grouped into records: a header line starts one and every following line that is not itself a header joins it — traceback frames, the blank lines around chained exceptions, and non-HA banners such as s6-overlay restart lines. 'supervisor': app (add-on) container logs (needs slug). 'system_service': Supervisor-managed system service logs (needs slug). 'logger': effective log level per integration (confirms ha_set_integration(log_level=...) changes took effect). 'fault_log': HA Core's faulthandler crash dump (home-assistant.log.fault), written only when HA dies from a native fatal signal, which never reaches journald or error_log; empty on a healthy install (crash_recorded=False); whole crash blocks are ordered with each block's lines kept in place; reads through the 'HA-MCP File & YAML Tools' entry.",
+          "description": "'logbook': entity state-change history, or the actions called with action_calls. 'system': HA's structured system_log entries (errors, warnings) with full exception tracebacks; search also matches those exceptions. 'error_log': raw log text (home-assistant.log on container/pip installs; HA Core's journald stream on Supervisor-backed installs), grouped into records: a header line starts one and every following line that is not itself a header joins it — traceback frames, the blank lines around chained exceptions, and non-HA banners such as s6-overlay restart lines. 'supervisor': app (add-on) container logs (needs slug). 'system_service': Supervisor-managed system service logs (needs slug). 'logger': effective log level per integration (confirms ha_set_integration(log_level=...) changes took effect). 'fault_log': HA Core's faulthandler crash dump (home-assistant.log.fault), written only when HA dies from a native fatal signal, which never reaches journald or error_log; empty on a healthy install (crash_recorded=False); whole crash blocks are ordered with each block's lines kept in place; reads through either HA-MCP component entry.",
           "default": "logbook"
         },
         "limit": {
           "type": "int | None",
-          "description": "Max entries/lines to return. For source='error_log' with structured=False it bounds returned lines: whole records are selected within it, and a record longer than it is cut (header and last lines kept) with a warning naming how many lines were cut. Does not apply to source='error_log' with structured=True. On a supervisor/system_service page read (see offset) it counts journal entries, and an entry can print several lines.",
+          "description": "Max entries/lines to return. For source='error_log' with structured=False it bounds returned lines: whole records are selected within it, and a record longer than it is cut (header and last lines kept) with a warning naming how many lines were cut. Does not apply to source='error_log' with structured=True. On a supervisor/system_service page read (see offset) it counts journal entries, and an entry can print several lines. A timeline (sources) counts records and keeps the records of one instant together, so it can return a few more.",
           "default": null
         },
         "search": {
           "type": "str | None",
-          "description": "Keyword filter on entries/lines. Logbook searches the displayed name and message together (e.g. 'Home Assistant started'), and the entity ID. For source='system' it matches message, name and exception text; for the raw error_log path it matches any line of a record, so a traceback frame brings back its header and siblings. Structured error_log mode matches message and logger name only; source='logger' matches the integration domain.",
+          "description": "Keyword filter on entries/lines. Logbook searches the displayed name and message together (e.g. 'Home Assistant started'), and the entity ID; an action call matches on domain.service. For source='system' it matches message, name and exception text; for the raw error_log path it matches any line of a record, so a traceback frame brings back its header and siblings. Structured error_log mode matches message and logger name only; source='logger' matches the integration domain.",
           "default": null
         },
         "order": {
           "type": "Literal['newest', 'oldest'] | None",
-          "description": "Sort order for time-ordered sources (logbook, system, error_log, supervisor, system_service, fault_log): 'newest' returns most-recent first; 'oldest' returns chronological-first. For error_log, supervisor and system_service it sets the read direction of the newest lines read. A supervisor/system_service page read (hours_back, no search) is always oldest-first, so this may be omitted there; 'newest' is answered oldest-first with a warning. Default 'newest'. fault_log orders whole crash blocks; error_log orders whole records and keeps each record's lines in place. Ignored for source='logger', and for source='error_log' with structured=True.",
+          "description": "Sort order for time-ordered sources (logbook, system, error_log, supervisor, system_service, fault_log): 'newest' returns most-recent first; 'oldest' returns chronological-first. For error_log, supervisor and system_service it sets the read direction of the newest lines read. A supervisor/system_service page read (hours_back, no search) is always oldest-first, so this may be omitted there; 'newest' is answered oldest-first with a warning, as is an exact window or timeline (start_time). Default 'newest'. fault_log orders whole crash blocks; error_log orders whole records and keeps each record's lines in place. Ignored for source='logger', and for source='error_log' with structured=True.",
           "default": null
         },
         "hours_back": {
@@ -2641,7 +2629,7 @@
           "constraints": {
             "ge": 1
           },
-          "description": "How many hours back to read. Logbook (default 1), supervisor and system_service. For Logbook continuation see offset. For the journal sources, only when given: the journal serves that window, from its start to the journal's end, one page at a time, oldest-first (see offset); has_more says more of it remains. With search the whole window is read at once, up to 10,000 entries: window_complete says whether every entry of the window was searched, and when false only the newest were.",
+          "description": "How many hours back to read. Logbook (default 1), supervisor and system_service. Without a current component, HA-MCP caps Logbook reads at 24 hours. For the journal sources, only when given: the journal serves that window, from its start to the journal's end, one page at a time, oldest-first (see offset); has_more says more of it remains. With search the whole window is read at once, up to 10,000 entries: window_complete says whether every entry of the window was searched, and when false only the newest were.",
           "default": null
         },
         "entity_id": {
@@ -2661,18 +2649,28 @@
         },
         "end_time": {
           "type": "str | None",
-          "description": "Logbook only: end of the window (ISO datetime).",
+          "description": "End of the window, ISO 8601. Logbook: defaults to now, and a time without an offset is Home Assistant's local time. The other sources need it with start_time, both with a UTC offset.",
           "default": null
         },
         "offset": {
           "type": "int | str",
-          "description": "For a whole-instance Logbook cursor, pass next_offset as offset with the same search and order. The cursor pins the window and its first-page match count. For an integer next_offset, reuse the original hours_back and returned end_time. Scoped Logbook reads provide pagination_hint with those arguments. Page deeper into source='logbook', 'error_log', 'fault_log', and supervisor/system_service on a page read: hours_back and no search (ignored otherwise). There it is the opaque token a previous page returned in 'next_offset', which continues from an exact journal entry in the same window; pass it with the same slug (hours_back may be omitted). An integer skips that many entries from the window's first. A page's total_lines is its line count. On error_log it counts raw log lines back from the newest entry, or is the opaque token a previous page returned in 'next_offset' on Supervisor/journald installs, which keeps paging exact while new log lines arrive (`structured=True` accepts and returns that token too); on fault_log it counts lines from the start of the assembled crash text. Pass the response's 'next_offset' to continue while 'has_more' is true.",
+          "description": "For a Logbook cursor, pass next_offset as offset with the same filters, search and order. HA-MCP caps recorder pages per call. When total_entries is null, total_entries_lower_bound counts verified matches, and a page can come back short or empty with has_more true: keep following next_offset. For integer offsets reuse hours_back and end_time. Page deeper into source='logbook', 'error_log', 'fault_log', and supervisor/system_service on a page read: hours_back and no search (ignored otherwise). There it is the opaque token a previous page returned in 'next_offset', which continues from an exact journal entry in the same window; pass it with the same slug (hours_back may be omitted). An integer skips that many entries from the window's first. A page's total_lines is its line count. On error_log it counts raw log lines back from the newest entry, or is the opaque token a previous page returned in 'next_offset', which keeps paging exact while new log lines arrive (`structured=True` accepts and returns that token too); with integration, and in an exact raw window (start_time), it is an integer; on fault_log it counts lines from the start of the assembled crash text. Pass the response's 'next_offset' to continue while 'has_more' is true.",
           "default": 0
         },
         "compact": {
           "type": "bool",
-          "description": "logbook / system only: save context. Logbook strips attribute dicts; system keeps the start and end of each message string within 2000 characters (counted in 'truncated_messages'). search still matches the full message; text inside the cut is not shown. To read one message whole, pass False with a narrow search and limit=1.",
+          "description": "Logbook returns every native field in either mode. For system logs, compact mode keeps the start and end of each message string within 2000 characters (counted in 'truncated_messages'). search still matches the full message; text inside the cut is not shown. To read one message whole, pass False with a narrow search and limit=1.",
           "default": true
+        },
+        "action_calls": {
+          "type": "bool",
+          "description": "Logbook only. Read admin-only action calls and their service data for the time window. Omit entity, device and context filters.",
+          "default": false
+        },
+        "integration": {
+          "type": "str | None",
+          "description": "Filter system entries or the raw Core log by integration domain, including its library loggers.",
+          "default": null
         },
         "level": {
           "type": "str | None",
@@ -2681,7 +2679,7 @@
         },
         "structured": {
           "type": "bool",
-          "description": "source='error_log' only. When True, return a deduplicated, component-grouped summary of the log (counted issues sorted by frequency) instead of raw text. Ignored for other sources.",
+          "description": "source='error_log' only. When True, return a deduplicated summary of the log grouped by integration (counted issues sorted by frequency) instead of raw text. Ignored for other sources.",
           "default": false
         },
         "top_n": {
@@ -2692,9 +2690,39 @@
           "description": "Max distinct issues to return when structured=True (default 20, capped at 500).",
           "default": null
         },
+        "start_time": {
+          "type": "str | None",
+          "description": "Start of an exact window, ISO 8601 with offset, for error_log, supervisor, system_service or sources. Logbook: the window's start, in place of hours_back.",
+          "default": null
+        },
+        "sources": {
+          "type": "list[str] | None",
+          "description": "Up to twelve timeline sources: core, supervisor, host, a plugin name or app:<slug>. The journal ones need a Supervisor install. A source that cannot be read is named in 'errors' and the others are returned.",
+          "default": null
+        },
+        "boot": {
+          "type": "int | str | None",
+          "description": "Journal boot for error_log, supervisor or system_service: an offset (0 current, -1 previous) or a boot ID from listing='boots'.",
+          "default": null
+        },
+        "identifier": {
+          "type": "str | None",
+          "description": "Syslog identifier in the host journal (source='system_service', slug='host'), from listing='identifiers'.",
+          "default": null
+        },
+        "latest": {
+          "type": "bool",
+          "description": "Read since the app or service container last started (error_log, supervisor, system_service; not the host).",
+          "default": false
+        },
+        "listing": {
+          "type": "Literal['boots', 'identifiers'] | None",
+          "description": "List the host journal's boots or syslog identifiers instead of reading lines (Supervisor installs).",
+          "default": null
+        },
         "slug": {
           "type": "str | None",
-          "description": "source='supervisor': app slug, e.g. 'core_mosquitto' (use ha_get_app() to list installed slugs). source='system_service': service name, one of supervisor, host, core, dns, audio, multicast — here 'supervisor' is the Supervisor service's own logs, not an app with that name.",
+          "description": "source='supervisor': app slug, e.g. 'core_mosquitto' (use ha_get_app() to list installed slugs). source='system_service': a Supervisor service name, e.g. host or core. Here 'supervisor' is the Supervisor service's own logs, not an app with that name.",
           "default": null
         }
       }
@@ -2713,12 +2741,12 @@
   {
     "name": "ha_manage_logs",
     "title": "Manage Recorder, Statistics and Logs",
-    "description": "Manage Home Assistant's recorder, its long-term statistics and its logs.\n\nWHEN NOT TO USE:\nFor reading recorded states or statistics values use ha_get_history,\nfor reading log entries ha_get_logs, and for one integration's debug\nlogging ha_set_integration with log_level.\n\nWHEN TO USE:\nTo purge or pause the recorder, to list the recorder's statistics and\nCore's issues with them, to fix a statistic (clear it, adjust a sum,\nchange its unit, import rows), and to write to or clear the system\nlog, set log levels or add a logbook entry.\n\nCAVEATS:\nEach call runs one Core operation; Core validates its fields and its\nrefusal comes back with its own error code. Call with describe=True\nfirst when the fields are not known. With the HA-MCP component a\nrecorder write returns once the recorder has finished it, and a\nrecorder service returns the recorder's purge settings and oldest\nstate as `recorder`; without it the tool watches the recorder's queue\nand says what that cannot show. A statistics command that names\nstatistics (Core's `statistic_id` / `statistic_ids` fields) also\nreturns Core's metadata for them as `statistics_metadata`, read\nafter the write. Core also lists a statistic a sensor still\nprovides, so after a clear read its statistics to see the rows went.\nPurges and statistics clears cannot be undone.\n\nEXAMPLES:\n- ha_manage_logs(action=\"recorder/adjust_sum_statistics\", describe=True)\n- ha_manage_logs(action=\"recorder/clear_statistics\", data={\"statistic_ids\": [\"sensor.old_meter\"]})\n- ha_manage_logs(action=\"recorder/list_statistic_ids\", query=\"gas meter\")\n- ha_manage_logs(action=\"system_log.write\", data={\"message\": \"checkpoint\"})",
+    "description": "Manage Home Assistant's recorder, its long-term statistics and its logs.\n\nWHEN NOT TO USE:\nFor reading recorded states or statistics values use ha_get_history,\nfor reading log entries ha_get_logs, and for one integration's debug\nlogging ha_set_integration with log_level.\n\nWHEN TO USE:\nTo purge or pause the recorder, to list the recorder's statistics and\nCore's issues with them, to fix a statistic (clear it, adjust a sum,\nchange its unit, import rows), and to write to or clear the system\nlog, set log levels or add a logbook entry.\n\nCAVEATS:\nEach call runs one Core operation; Core validates its fields and its\nrefusal comes back with its own error code. Call with describe=True\nfirst when the fields are not known. With the HA-MCP component a\nrecorder write returns once the recorder has finished it, and a\nrecorder action returns `recorder`: Core's recorder/info fields plus\n`enabled` (what recorder.disable turns off; `recording` does not\nchange), the purge settings and the oldest state. Without the\ncomponent it holds recorder/info only. A statistics command that names\nstatistics (Core's `statistic_id` / `statistic_ids` fields) also\nreturns Core's metadata for them as `statistics_metadata`, read\nafter the write. Core also lists a statistic a sensor still\nprovides, so after a clear read its statistics to see the rows went.\nPurges and statistics clears cannot be undone.\n\nEXAMPLES:\n- ha_manage_logs(action=\"recorder/adjust_sum_statistics\", describe=True)\n- ha_manage_logs(action=\"recorder/clear_statistics\", data={\"statistic_ids\": [\"sensor.old_meter\"]})\n- ha_manage_logs(action=\"recorder/list_statistic_ids\", query=\"gas meter\")\n- ha_manage_logs(action=\"system_log.write\", data={\"message\": \"checkpoint\"})",
     "inputSchema": {
       "properties": {
         "action": {
           "type": "LogsAction",
-          "description": "The Home Assistant operation, named as Core names it: a dot is a service, a slash a WebSocket command (Developer Tools > Statistics)."
+          "description": "Core's recorder and log write operations, plus statistic listings and validation. A dot names a service and a slash names a WebSocket command."
         },
         "data": {
           "type": "dict[str, Any] | None",
@@ -3482,7 +3510,7 @@
   {
     "name": "ha_config_get_script",
     "title": "Get Script Config",
-    "description": "Get Home Assistant script configuration.\n\nReturns the complete configuration for a script, including sequence, mode, fields, and other settings.\n\nThe returned `config_hash` stays the same across consecutive reads of an unchanged config.\n\n`entity` is the script's entity registry row, `validation` holds Home Assistant's status and error when the script failed to load (None when it loaded), and `references` lists the entities, devices, areas, floors, labels and blueprint it uses. `references` is None without the ha_mcp_tools component's lookup, while Home Assistant has not loaded the script (its entity is disabled or it failed to load), and before Home Assistant registers an entity for a new script (`entity` is None then); `warnings` says which.\n\nThe returned `script_id` is the canonical bare storage key resolved by the REST client (matching what `ha_config_set_script` / `ha_config_remove_script` expect), falling back to the input identifier on the rare path where the REST envelope omits it. A bare id names the script stored under that key first; `script.<x>` names that entity's script, or the script stored under key `<x>` when no entity has that id.\n\nEXAMPLES:\n- Get script (bare form): ha_config_get_script(\"morning_routine\")\n- Get script (entity_id form): ha_config_get_script(\"script.morning_routine\")\n\nFor detailed script configuration help, use ha_get_skill_guide.",
+    "description": "Get Home Assistant script configuration.\n\nReturns the complete configuration for a script, including sequence, mode, fields, and other settings.\n\n`source.kind` is `storage` for a script Home Assistant's UI and ha_config_set_script store. It is `yaml` for one defined in a package or another YAML file: `config` is then the definition Home Assistant has loaded, `source` names its file and line (with the ha_mcp_tools component), and the config tools cannot change it.\n\nThe returned `config_hash` stays the same across consecutive reads of an unchanged config.\n\n`entity` is the script's entity registry row, `validation` holds Home Assistant's status and error when the script failed to load (None when it loaded), and `references` lists the entities, devices, areas, floors, labels and blueprint it uses. `references` is None without the ha_mcp_tools component's lookup, while Home Assistant has not loaded the script (its entity is disabled or it failed to load), and before Home Assistant registers an entity for a new script (`entity` is None then); `warnings` says which.\n\nThe returned `script_id` is the canonical bare storage key resolved by the REST client (matching what `ha_config_set_script` / `ha_config_remove_script` expect), falling back to the input identifier on the rare path where the REST envelope omits it. A bare id names the script stored under that key first; `script.<x>` names that entity's script, or the script stored under key `<x>` when no entity has that id.\n\nEXAMPLES:\n- Get script (bare form): ha_config_get_script(\"morning_routine\")\n- Get script (entity_id form): ha_config_get_script(\"script.morning_routine\")\n\nFor detailed script configuration help, use ha_get_skill_guide.",
     "inputSchema": {
       "properties": {
         "script_id": {
@@ -3508,7 +3536,7 @@
   {
     "name": "ha_config_remove_script",
     "title": "Remove Script",
-    "description": "Delete a Home Assistant script.\n\nEXAMPLE: ha_config_remove_script(\"old_script\")\n\nDeletes a script from Home Assistant's editable script storage\n(``scripts.yaml``, as the UI and ha_config_set_script write it); a\nscript defined elsewhere in YAML is not found there.\n\nWARNING: Deleting a script that is used by automations may cause those automations to fail.",
+    "description": "Delete a Home Assistant script.\n\nEXAMPLE: ha_config_remove_script(\"old_script\")\n\nDeletes a script from Home Assistant's editable script storage\n(``scripts.yaml``, as the UI and ha_config_set_script write it); a\nscript defined elsewhere in YAML is refused, naming its file.\n\nWARNING: Deleting a script that is used by automations may cause those automations to fail.",
     "inputSchema": {
       "properties": {
         "script_id": {
