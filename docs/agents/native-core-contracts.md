@@ -237,7 +237,8 @@ is not found, never a create. Core's DELETE answers 400 "Resource not
 found" for a missing id, which the remove tool reports as not found. An
 automation the registry resolves but Core's config API answers "Resource not
 found" for is defined in YAML or a package, outside `automations.yaml`; the
-get, set and remove tools report it as CONFIG_NOT_FOUND. A config id with no
+get tool returns the definition Core has loaded, and the set and remove tools
+report it as CONFIG_NOT_FOUND. A config id with no
 registry row returns the body Core stores under it, with `entity` None; only
 an id Core stores nothing under is not found. References in a proposed
 automation, script or scene come from the component's
@@ -330,6 +331,17 @@ reference catalog for hypothetical differently named future fields. Preserve
 the complete native preferences regardless, and do not turn ordinary strings
 that happen to match statistic IDs into asserted references.
 
+## Frontend-only rules
+
+Some rules and data exist only in the frontend's JavaScript. Read them from
+the installed build (`hass_frontend`) through the component's
+`frontend_build.py` instead of rewriting them in Python: find the webpack
+module by strings its source must hold, run that module's own factory so its
+exports keep their closures, and call the export on Core's data. The module's
+imports are resolved one export at a time, so browser-only dependencies never
+start. A build that lacks the module (an older frontend) answers that it lacks
+it.
+
 ## Frontend and custom-card semantics
 
 Dashboard configuration has no Core schema. Its meaning lives in the
@@ -361,8 +373,10 @@ rejected by the wrapper because it requests timestamps without any values. Name 
 not Core validation rules. Generic native options must not override the entity,
 time or response-size inputs that the wrapper has already bounded.
 
-Recorder scan estimation is a safety policy: Core currently performs calendar
-alignment inside its query implementation and exposes no independent estimator.
+HA-MCP estimates recorder scans as a safety policy. Core aligns calendar
+periods inside its query and, since 2026.12, exposes per-entity and
+per-statistic row counts through `recorder/database_usage`: whole-table
+counts, not counts for a time window, so they do not replace the estimate.
 Keep this conservative model explicit, fail closed for periods it cannot
 estimate, and compare it against live Core queries. Do not disguise it as a
 complete list of valid Core periods. Disabling this operator-controlled guard

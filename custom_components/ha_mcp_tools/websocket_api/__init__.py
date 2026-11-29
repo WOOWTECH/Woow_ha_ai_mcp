@@ -157,6 +157,10 @@ the info handshake carries no capability entry:
 * ``ha_mcp_tools/config_file_items`` — the scripts, scenes and automations
   whose definition draws on a given config file, from the configuration loaded
   the way Core loads it. See ``config_file_items.py``.
+* ``ha_mcp_tools/loaded_config`` — the automation or script definition Core
+  has loaded and the file and line its YAML loader read it from, for one
+  defined outside the storage Core's config API edits. See
+  ``loaded_config.py``.
 * ``ha_mcp_tools/recorder_status`` — the recorder's purge settings and oldest
   state, and whether it records an entity, which Core's API does not serve;
   with ``wait``, held until the recorder has finished its work. See
@@ -167,11 +171,17 @@ the info handshake carries no capability entry:
 * ``ha_mcp_tools/config_keys`` — the top-level keys an automation or script
   config takes, read from Core's schema for the domain and the blueprint
   instance fields. See ``config_keys.py``.
+* ``ha_mcp_tools/energy_suggestions`` — the energy, gas and water meters
+  Settings > Energy suggests adding, computed by the installed frontend's own
+  function on Core's statistics, preferences and states and the connected
+  user's dismissals, with its map of the field each slot fills. Read only. See
+  ``energy_suggestions.py``.
 * ``ha_mcp_tools/logbook_events`` — Core's own logbook query run in-process:
   ``EventProcessor`` with the REST flags (``timestamp=False`` ISO ``when``,
   ``include_entity_name=True``) and the ``logbook/get_events`` filter set
   (``entity_ids`` / ``device_ids`` / ``context_id``), so names, context fields
-  and row shape come from Core itself. The recorder read AND the result
+  and row shape come from Core itself; ``action_calls`` reads Core's action-call
+  view, and ``page`` one bounded recorder page. The recorder read AND the result
   encoding run in the async prep (Core's own approach for this command), so
   the handler sends finished bytes instead of encoding on the event loop; the
   server's ``ha_get_logs`` logbook source prefers this command and keeps
@@ -397,14 +407,23 @@ from .. import (
     config_keys,
     config_references,
     core_contract,
+    core_log_records,
+    core_log_window,
     dashboard_cards_ws,
+    energy_suggestions,
     entity_restore,
+    fault_log,
     flow_format,
     flow_outline,
     flow_record,
     helper_collections,
+    history_page,
+    loaded_config,
+    log_time_window,
     recorder_status,
     scene_editor,
+    supervisor_log,
+    system_log_entries,
     todo_items,
     update_entities,
 )
@@ -520,6 +539,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     """
     for schema, do_fn, prep in _command_specs():
         websocket_api.async_register_command(hass, _build_handler(schema, do_fn, prep))
+    loaded_config.async_follow_loads(hass)
     _LOGGER.debug(
         "Registered ha_mcp_tools WS commands: schema_version=%s capabilities=%s",
         SCHEMA_VERSION,
@@ -601,12 +621,21 @@ def _command_specs() -> list[tuple[dict[Any, Any], Any, Any]]:
         *flow_outline.command_specs(vol),
         *scene_editor.command_specs(vol),
         *config_keys.command_specs(vol),
+        *energy_suggestions.command_specs(vol),
         *automation_config.command_specs(vol),
         *config_references.command_specs(vol),
         *config_file_items.command_specs(vol),
+        *loaded_config.command_specs(vol),
         *recorder_status.command_specs(vol),
         *dashboard_cards_ws.command_specs(vol),
         *_oauth_callback_specs(),
+        *history_page.command_specs(vol),
+        *fault_log.command_specs(vol),
+        *system_log_entries.command_specs(vol),
+        *core_log_window.command_specs(vol),
+        *core_log_records.command_specs(vol),
+        *supervisor_log.command_specs(vol),
+        *log_time_window.command_specs(vol),
     ]
 
 
