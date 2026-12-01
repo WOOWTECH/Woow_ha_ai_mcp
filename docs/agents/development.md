@@ -26,13 +26,11 @@ runtime test rather than relying on memory.
 ```bash
 uv sync --group dev
 cp .env.example .env
-uv run ha-mcp
 uv run ha-mcp-web
 ```
 
-`ha-mcp` uses stdio and needs interactive stdin. `ha-mcp-web` runs HTTP mode
-and serves the settings UI at `http://localhost:8086/mcp/settings`. Settings UI
-details are in
+`ha-mcp-web` runs HTTP mode and serves the settings UI at
+`http://localhost:8086/mcp/settings`. Settings UI details are in
 [`src/ha_mcp/settings_ui/AGENTS.md`](../../src/ha_mcp/settings_ui/AGENTS.md).
 
 The repository-root checkout is where `master` is kept; feature work goes in
@@ -61,7 +59,7 @@ for targeted HAOS tests, use `haos-e2e-tests.yml` instead with
 (cd tests && uv run pytest src/e2e/workflows/automation/test_lifecycle.py -v)
 
 # Unit suite, parallel as in CI.
-(cd tests && uv run pytest src/unit/ -n auto --tb=short)
+(cd tests && uv run pytest src/unit/ -n auto --dist worksteal --tb=short)
 
 # Interactive isolated Home Assistant environment.
 uv run hamcp-test-env
@@ -122,12 +120,12 @@ uv run ruff format src/ tests/
 uv run ruff check src/ tests/ --fix
 uv run mypy src/
 uv run mypy tests/src/unit/ tests/addon/
-uv run ast-grep scan
+uv run ast-grep scan --error
 uv run python scripts/error_wording.py
 ```
 
 The unit and app test trees carry extra checks that keep a test on real Home
-Assistant Core: twelve ast-grep rules, ruff's `SLF001` (their own `ruff.toml`)
+Assistant Core: the ast-grep rules in `rules/`, ruff's `SLF001` (their own `ruff.toml`)
 and the mypy run above. [`tests/AGENTS.md`](../../tests/AGENTS.md#unit-tests-run-on-real-home-assistant-core)
 owns these rules; every grandfather list is empty.
 
@@ -203,15 +201,8 @@ enough.
 
 ## Docker
 
-Stdio mode is local to the process and does not expose a network port:
-
-```bash
-docker run --rm -i \
-  -e HOMEASSISTANT_URL=... -e HOMEASSISTANT_TOKEN=... \
-  ghcr.io/homeassistant-ai/ha-mcp:latest
-```
-
-For a same-host HTTP client, bind only loopback:
+The image's default command is the deprecated Local stdio server; run
+`ha-mcp-web` instead. For a same-host client, bind only loopback:
 
 ```bash
 docker run -d -p 127.0.0.1:8086:8086 \
