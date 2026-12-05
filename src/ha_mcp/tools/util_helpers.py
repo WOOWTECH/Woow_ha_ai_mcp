@@ -16,6 +16,8 @@ from ..client.rest_client import (
     HomeAssistantConnectionError,
     HomeAssistantError,
 )
+from ..redaction import sentinel_option_keys
+from .config_entry_flow import COMPONENT_DOMAIN, is_component_domain
 from .helpers import core_error_message
 
 logger = logging.getLogger(__name__)
@@ -278,6 +280,24 @@ _WS_COMMAND_EVENT_BLOCKLIST = frozenset(
 _WS_STREAMING_SUBSTRINGS = ("subscribe", "stream", "start_preview")
 
 
+# ha_mcp_tools commands Code Mode may not send, with what to use instead. The
+# component's reads stay reachable, and its call_service bridges refuse the
+# ha_mcp_tools domain themselves.
+_COMPONENT_PRIVILEGED_COMMANDS: dict[str, str] = {
+    f"{COMPONENT_DOMAIN}/server_entry_update": (
+        "Change the server build with ha_dev_manage_server(action='update_source') "
+        "in developer mode."
+    ),
+    f"{COMPONENT_DOMAIN}/oauth_callbacks_update": (
+        "The OAuth callback allowlist is the administrator's to change; ask the user."
+    ),
+}
+_FILE_TOOLS_ALTERNATIVE = (
+    "Use the file tools through call_tool: ha_list_files, ha_read_file, "
+    "ha_write_file, ha_delete_file or ha_config_set_yaml."
+)
+
+
 def is_streaming_ws_command(command_type: str) -> bool:
     """Return True for subscription / streaming / two-phase WS commands."""
     lowered = command_type.lower()
@@ -291,6 +311,7 @@ class WsRefusal(NamedTuple):
 
     message: str
     suggestions: list[str]
+    parameter: str = "ws_command"
 
     def as_text(self) -> str:
         return " ".join([self.message, *self.suggestions])
@@ -308,6 +329,21 @@ _POLICY_REFUSAL_SUGGESTIONS: list[str] = [
 ]
 
 
+def component_service_refusal(rest_path: str) -> str | None:
+    """Why a raw REST call to an ``ha_mcp_tools`` service is refused, or ``None``.
+
+    ``rest_path`` is relative to ``/api/``. It is decoded as Core's router
+    decodes it, so no spelling of the domain reaches the service.
+    """
+    parts = normalized_path(rest_path).split("/")
+    if len(parts) > 2 and parts[1] == "services" and is_component_domain(parts[2]):
+        return (
+            "Service calls to the ha_mcp_tools component are blocked from the "
+            f"sandbox. {_FILE_TOOLS_ALTERNATIVE}"
+        )
+    return None
+
+
 def raw_ws_refusal(
     command: str,
     params: Mapping[str, Any] | None = None,
@@ -319,9 +355,18 @@ def raw_ws_refusal(
     One rule set for ha_call_service's ``ws_command`` (``sandbox=False``) and the
     Code Mode ``ws_send`` bridge (``sandbox=True``), worded for each surface.
     ``params`` are the message fields besides ``type``; ``supervisor/api`` is
-    judged by its ``endpoint``.
+    judged by its ``endpoint``, and fields carrying a redaction placeholder are
+    refused for any command.
     """
-    if command.strip().lower() in BLOCKED_WS_WRITE_COMMANDS:
+    lowered = command.strip().lower()
+    if alternative := _COMPONENT_PRIVILEGED_COMMANDS.get(lowered):
+        return WsRefusal(f"WebSocket command {command!r} is refused.", [alternative])
+    if lowered == "call_service" and is_component_domain((params or {}).get("domain")):
+        return WsRefusal(
+            "A call_service frame for the ha_mcp_tools domain is refused.",
+            [_FILE_TOOLS_ALTERNATIVE],
+        )
+    if lowered in BLOCKED_WS_WRITE_COMMANDS:
         if sandbox:
             return WsRefusal(
                 f"WebSocket command {command!r} is blocked from the sandbox.",
@@ -345,7 +390,28 @@ def raw_ws_refusal(
             "lists or revokes credentials, manages users, or adds host SSH keys.",
             list(_POLICY_REFUSAL_SUGGESTIONS),
         )
-    return None
+    return redacted_values_refusal(params)
+
+
+def redacted_values_refusal(params: Mapping[str, Any] | None) -> WsRefusal | None:
+    """Refuse command data carrying a redaction placeholder, flag on or off.
+
+    Home Assistant would store the placeholder over the real value, such as
+    the backup encryption key.
+    """
+    paths = sentinel_option_keys(dict(params or {}))
+    if not paths:
+        return None
+    return WsRefusal(
+        "data carries redaction placeholders at: "
+        f"{', '.join(paths)}. Home Assistant would store them over the real values.",
+        [
+            "Send the real values, or leave those fields out where the command "
+            "keeps the stored value of a field it does not name, as "
+            "backup/config/update does."
+        ],
+        "data",
+    )
 
 
 # Fields surfaced from each repair issue. Includes `ignored` / `dismissed_version`
