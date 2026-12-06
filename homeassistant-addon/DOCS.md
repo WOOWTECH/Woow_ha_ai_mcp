@@ -849,7 +849,7 @@ The add-on provides 87+ MCP tools for controlling Home Assistant:
 - `ha_config_set_label` — Create or update a Home Assistant label.
 
 ### Matter
-- `ha_manage_radio` — Manage Home Assistant radios — Z-Wave, Zigbee, Matter, and Thread.
+- `ha_manage_radio` — Manage Z-Wave, Zigbee (ZHA), Matter and Thread through their integrations' own WebSocket commands and services.
 
 ### Scenes
 - `ha_config_get_scene` — Get a scene's complete configuration, or list and search scenes without scene_id.
@@ -869,13 +869,13 @@ The add-on provides 87+ MCP tools for controlling Home Assistant:
 ### Service & Device Control
 - `ha_bulk_control` — Manage explicit operations or one deterministic structural bulk action.
 - `ha_call_event` — Execute a custom event on the Home Assistant event bus.
-- `ha_call_service` — Call any Home Assistant service or one-shot WebSocket command: the catch-all escape hatch.
+- `ha_call_service` — Call any Home Assistant service or WebSocket command: the catch-all escape hatch.
 - `ha_get_operation_status` — Get the status of one or more device operations with real-time WebSocket verification.
 - `ha_list_services` — List available Home Assistant services with optional pagination and detail control.
 
 ### System
 - `ha_config_get_yaml` **(beta — dev channel only)** — Get the current YAML fragment under a key, from one config file or across a glob.
-- `ha_config_set_yaml` **(beta — dev channel only)** — Update raw YAML configuration in configuration.yaml, packages/*.yaml, or themes/*.yaml (LAST RESORT).
+- `ha_config_set_yaml` **(beta — dev channel only)** — Update raw YAML configuration in configuration.yaml, package files, or themes/*.yaml (LAST RESORT).
 - `ha_manage_backup` — Polymorphic backup tool. See the tool description for the routing matrix.
 - `ha_manage_custom_tool` **(beta — dev channel only)** — Create and run a custom tool in a sandbox, or manage saved custom tools.
 - `ha_manage_security_policy` — Manage the tool security policy that gates high-stakes tool calls behind user approval.
