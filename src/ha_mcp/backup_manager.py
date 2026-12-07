@@ -2778,15 +2778,15 @@ async def _apply_and_verify(
         ) from err
     verification = await verify()
     if verification != "matched":
-        outcome = (
-            "verification is unavailable"
-            if verification == "unavailable"
-            else "verification did not match the snapshot"
-        )
+        outcome = "is unavailable" if verification == "unavailable" else "did not match"
+        ran = result if isinstance(result, dict) else {}
+        applied = ran.get("apply_status", "applied")
+        said = "was applied" if applied == "applied" else "may not have been applied"
         raise BackupRestoreError(
-            f"{label} restore was applied but {outcome}; inspect it before retrying",
-            apply_status="applied",
+            f"{label} restore {said}: verification {outcome}; inspect it first",
+            apply_status=applied,
             verification_status=verification,
+            **({"flow_end": ran["flow_end"]} if ran.get("flow_end") else {}),
         )
     return result
 
@@ -3087,11 +3087,10 @@ async def _list_config_subentries(client: Any, entry_id: str) -> list[dict[str, 
             "subentry data cannot be read",
             "component_unavailable",
         )
-    if not component_supports(caps, "config_entries_subentry_data"):
+    if not component_supports(caps, "config_entries"):
         raise _FlowHelperReadError(
-            "Backing up subentry edits needs an ha_mcp_tools component that can "
-            "read subentry data",
-            "config_subentry_read_unsupported",
+            "The ha_mcp_tools component is outdated, so subentry data cannot be read",
+            "component_outdated",
         )
     result = _require_dict(
         await _ws_send(
