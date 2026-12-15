@@ -462,7 +462,7 @@ Mixed read/write tools whose read functionality exists nowhere else stay availab
 - `ha_manage_backup` — only listing and viewing per-edit backups
 - `ha_manage_app` — only HTTP GET proxy reads of app (add-on) APIs
 - `ha_manage_energy_prefs` — only `mode='get'` and dry-run previews (`mode='set'`, `dry_run=true`)
-- `ha_manage_pipeline` — only `action='list'` / `'get'`
+- `ha_manage_pipeline` — only the listing and Assist's read commands
 - `ha_manage_custom_tool` — only `list_saved=true`
 
 **When to enable:**
@@ -775,7 +775,7 @@ The add-on provides 87+ MCP tools for controlling Home Assistant:
 - `ha_set_area_or_floor` — Create, update or reorder Home Assistant areas or floors.
 
 ### Assist
-- `ha_manage_pipeline` — Manage Home Assistant Assist pipelines.
+- `ha_manage_pipeline` — Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists.
 
 ### Automations
 - `ha_config_get_automation` — Get a Home Assistant automation's configuration.
@@ -883,7 +883,7 @@ The add-on provides 87+ MCP tools for controlling Home Assistant:
 - `ha_call_event` — Execute a custom event on the Home Assistant event bus.
 - `ha_call_service` — Call any Home Assistant service or WebSocket command: the catch-all escape hatch.
 - `ha_get_operation_status` — Get the status of one or more device operations with real-time WebSocket verification.
-- `ha_list_services` — List available Home Assistant services with optional pagination and detail control.
+- `ha_list_services` — List available Home Assistant services, WebSocket commands or LLM API tools.
 
 ### System
 - `ha_config_get_yaml` **(beta — dev channel only)** — Get the current YAML fragment under a key, from one config file or across a glob.
