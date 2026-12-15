@@ -10,6 +10,7 @@ from ..errors import ErrorCode, create_error_response
 from .component_advice import component_unusable_warning, failed_bridge_hint
 from .component_api import (
     component_outdated,
+    component_probe_auth_kind,
     component_supports,
     get_component_caps,
     invalidate_caps,
@@ -58,13 +59,23 @@ async def core_contract(
     )
 
 
-async def integration_commands(client: Any, domain: str) -> dict[str, Any]:
-    """List ``domain``'s own WebSocket commands with their request schemas."""
+async def integration_commands(client: Any, domain: str | None) -> dict[str, Any]:
+    """List ``domain``'s own WebSocket commands, or every registered command
+    when ``domain`` is None, with their request schemas."""
     return await _contract_bridge(
         client,
         "integration_commands",
-        {"domain": domain},
-        "the listing of an integration's own WebSocket commands",
+        {} if domain is None else {"domain": domain},
+        "the listing of registered WebSocket commands"
+        if domain is None
+        else "the listing of an integration's own WebSocket commands",
+    )
+
+
+async def llm_tools(client: Any) -> dict[str, Any]:
+    """The tools of Core's LLM APIs, other than ha-mcp's own, without calling one."""
+    return await _contract_bridge(
+        client, "llm_tools", {}, "the listing of LLM API tools", absent_note=""
     )
 
 
@@ -119,10 +130,15 @@ async def _contract_bridge(
             component_outdated(f"ha_mcp_tools/{capability}")
             return unavailable
         logger.warning("%s failed", feature, exc_info=True)
+        advice = (
+            "The component serves administrators only."
+            if component_probe_auth_kind(client) == "permission"
+            else failed_bridge_hint()
+        )
         raise_tool_error(
             create_error_response(
                 ErrorCode.SERVICE_CALL_FAILED,
-                f"Could not obtain {feature}: {exc}. {failed_bridge_hint()}",
+                f"Could not obtain {feature}: {exc}. {advice}",
                 context={
                     **{k: v for k, v in params.items() if k != "payload"},
                     **ha_error_code_field(getattr(exc, "code", None)),

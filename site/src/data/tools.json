@@ -364,108 +364,44 @@
   },
   {
     "name": "ha_manage_pipeline",
-    "title": "Manage Assist Pipeline",
-    "description": "Manage Home Assistant Assist pipelines.\n\nUse action='list' to discover pipeline IDs, action='get' to inspect one\npipeline, action='create' or action='update' to write pipeline settings,\naction='set_preferred' to choose the preferred pipeline, and\naction='process' to run a sentence through Assist.\n\naction='process' sends the sentence straight to Assist's conversation\nagent, so a matched intent executes: it turns on the light rather than\nreporting that it would. Its result carries response_type\n('action_done', 'query_answer' or 'error') and, on an error, error_code\nsuch as 'no_intent_match' — Assist declining a sentence is an answer,\nnot a tool failure, so inspect those fields rather than expecting a\nraised error. Use ha_call_service to act on an entity directly; use\nthis to test what Assist itself understands. When the built-in agent\nanswers, a matching conversation trigger runs its automation: that\nagent checks its sentence triggers before it matches intents, so this\nis not limited to intents. Even with pipeline_id, the sentence goes\nto the agent directly. So with an agent other than the built-in one, neither\nsentence triggers nor prefer_local_intents apply — a full pipeline run\nis what adds those for other agents.\n\nEXAMPLES:\n- Get the preferred pipeline: ha_manage_pipeline(action=\"get\", pipeline_id=\"preferred\")\n- Create by cloning a pipeline: ha_manage_pipeline(action=\"create\", base_pipeline_id=\"preferred\", name=\"Local Assist\", conversation_engine=\"conversation.local_llm\")\n- Update the agent and clear the TTS voice: ha_manage_pipeline(action=\"update\", pipeline_id=\"preferred\", conversation_engine=\"conversation.local_llm\", tts_voice=\"\")\n- Run a sentence through one pipeline's agent: ha_manage_pipeline(action=\"process\", sentence=\"turn on the kitchen light\", pipeline_id=\"preferred\")\n- Continue a conversation: ha_manage_pipeline(action=\"process\", sentence=\"and the hallway?\", conversation_id=\"<id from the previous response>\")\n\nNon-nullable fields such as name, language, conversation_language, and\nconversation_engine must be omitted or non-empty.",
+    "title": "Manage Assist",
+    "description": "Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists.\n\nNot for exposing entities to voice assistants (ha_get_entity,\nha_set_entity), and not for acting on an entity directly\n(ha_call_service).\n\nUse it to read and change pipelines, list what their fields accept\n(agents, engines, voices, wake words), read the debug record of past\nruns, configure satellites and the voice assistants of Home Assistant\nCloud, run a sentence through a pipeline ('assist_pipeline/run',\ncollected until the run ends) or straight to an agent\n('conversation/process'), test what the built-in agent matches\n('conversation/agent/homeassistant/debug'), and read and change timers.\nCore validates each call against the command's schema and answers with\nits own result and error text. The listing needs the ha_mcp_tools\ncomponent.\n\nCaveats: assist_pipeline/run and conversation/process execute what the\nsentence matches. The tool sends no audio. The cloud commands also\ncover remote access, webhooks and the cloud account, not only voice. A\npipeline delete returns the pipeline as stored (deleted_pipeline;\npipeline_before_delete on an error).\n\nExamples:\n- ha_manage_pipeline(integration=\"tts\")\n- ha_manage_pipeline(command=\"assist_pipeline/pipeline/list\")\n- ha_manage_pipeline(command=\"assist_pipeline/run\", data={\"start_stage\": \"intent\", \"end_stage\": \"intent\", \"input\": {\"text\": \"turn on the kitchen light\"}, \"pipeline\": \"<id>\"})\n- ha_manage_pipeline(command=\"conversation/process\", data={\"text\": \"what time is it\", \"device_id\": \"<satellite device>\"})\n- ha_manage_pipeline(command=\"timer_list.create_timer\", data={\"entity_id\": \"timer_list.kitchen\", \"duration\": \"00:05:00\"})",
     "inputSchema": {
       "properties": {
-        "action": {
-          "type": "PipelineAction",
-          "description": "Pipeline operation: list, get, create, update, set_preferred, or process."
-        },
-        "pipeline_id": {
+        "command": {
           "type": "str | None",
-          "description": "Assist pipeline ID. Required for get, update, and set_preferred. Optional for process, where it selects the conversation agent and language that pipeline is configured with.",
+          "description": "An Assist integration's WebSocket command (a slash, e.g. 'tts/engine/voices') or service (a dot, e.g. 'timer_list.create_timer'; ha_list_services lists them). Omit to list the commands.",
           "default": null
         },
-        "sentence": {
-          "type": "str | None",
-          "description": "Natural-language command to run through Assist. Required when action='process'.",
+        "integration": {
+          "type": "_Integration | None",
+          "description": "Without a command: list this integration's commands with their request schemas. Omit to list only the names, of every integration.",
           "default": null
         },
-        "conversation_id": {
-          "type": "str | None",
-          "description": "For process only, the conversation to continue. Returned in the response so follow-up sentences keep their context.",
+        "data": {
+          "type": "dict[str, Any] | None",
+          "description": "The command's fields as its schema in the listing names them, or a service's service data. A command's data may not hold 'id', 'type' or keys starting with '_'.",
           "default": null
         },
-        "agent_id": {
-          "type": "str | None",
-          "description": "For process only, the conversation agent entity ID to answer, e.g. 'conversation.home_assistant'. Overrides the agent taken from pipeline_id; omit both for the default agent.",
-          "default": null
+        "listen": {
+          "type": "float",
+          "description": "Seconds to keep collecting a subscription's events after its answer, e.g. for 'timer_list/item/subscribe'. Events sent before the answer are always returned.",
+          "default": 0,
+          "constraints": {
+            "ge": 0,
+            "le": 600
+          }
         },
-        "name": {
-          "type": "str | None",
-          "description": "Pipeline display name. Required when action='create'.",
-          "default": null
-        },
-        "conversation_engine": {
-          "type": "str | None",
-          "description": "Conversation agent entity ID or engine ID. Required when action='create'.",
-          "default": null
-        },
-        "base_pipeline_id": {
-          "type": "str | None",
-          "description": "Pipeline ID to clone when creating. Omit to clone the preferred pipeline. Ignored for non-create actions.",
-          "default": null
-        },
-        "conversation_language": {
-          "type": "str | None",
-          "description": "Conversation language, usually '*'.",
-          "default": null
-        },
-        "language": {
-          "type": "str | None",
-          "description": "Pipeline language, e.g. 'en'. For process, the language to recognise the sentence in.",
-          "default": null
-        },
-        "stt_engine": {
-          "type": "str | None",
-          "description": "Speech-to-text engine. Pass empty string to clear.",
-          "default": null
-        },
-        "stt_language": {
-          "type": "str | None",
-          "description": "Speech-to-text language. Pass empty string to clear.",
-          "default": null
-        },
-        "tts_engine": {
-          "type": "str | None",
-          "description": "Text-to-speech engine. Pass empty string to clear.",
-          "default": null
-        },
-        "tts_language": {
-          "type": "str | None",
-          "description": "Text-to-speech language. Pass empty string to clear.",
-          "default": null
-        },
-        "tts_voice": {
-          "type": "str | None",
-          "description": "Text-to-speech voice. Pass empty string to clear.",
-          "default": null
-        },
-        "wake_word_entity": {
-          "type": "str | None",
-          "description": "Wake-word entity ID. Pass empty string to clear.",
-          "default": null
-        },
-        "wake_word_id": {
-          "type": "str | None",
-          "description": "Wake-word ID. Pass empty string to clear.",
-          "default": null
-        },
-        "prefer_local_intents": {
-          "type": "bool | None",
-          "description": "Whether Home Assistant local intents should be preferred before the conversation engine.",
-          "default": null
-        },
-        "make_preferred": {
-          "type": "bool",
-          "description": "For create/update only, also set the resulting pipeline as preferred. Ignored for other actions.",
-          "default": false
+        "timeout": {
+          "type": "float | None",
+          "description": "Seconds to wait for the answer (default 30); for 'assist_pipeline/run', for the run to end (default 600), after which Core is asked to cancel it.",
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 600
+          }
         }
-      },
-      "required": [
-        "action"
-      ]
+      }
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1805,7 +1741,7 @@
   {
     "name": "ha_delete_file",
     "title": "Delete File",
-    "description": "Delete a file from allowed directories in the Home Assistant config.\n\nha_manage_backup(scope=\"edits\") can restore a text file from its most\nrecent auto-backup snapshot; a binary file has no snapshot and its\ndeletion is permanent. Allowed directories:\n`www/`, `themes/`, `custom_templates/`, `dashboards/`, plus any custom\ndirectories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`) configured\nin the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised.\nConfiguration files cannot be deleted; path traversal (../) is blocked.\nA deleted theme or custom template is reloaded; a YAML dashboard or\ndashboard resource that still loads the file is named in a warning.\n\nEXAMPLE: ha_delete_file(path=\"www/deprecated-style.css\", confirm=True)",
+    "description": "Delete a file from allowed directories in the Home Assistant config.\n\nha_manage_backup(scope=\"edits\") can restore a text file from its most\nrecent auto-backup snapshot; a binary file has no snapshot and its\ndeletion is permanent. Allowed directories:\n`www/`, `themes/`, `custom_templates/`, `dashboards/`, plus any custom\npaths OR HAOS sibling volumes (`/share`, `/media`, `/ssl`) configured\nin the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised.\nConfiguration files are refused unless listed there; traversal (../) is blocked.\nA deleted theme or custom template is reloaded; a YAML dashboard or\ndashboard resource that still loads the file is named in a warning.\n\nEXAMPLE: ha_delete_file(path=\"www/deprecated-style.css\", confirm=True)",
     "inputSchema": {
       "properties": {
         "path": {
@@ -1869,7 +1805,7 @@
   {
     "name": "ha_read_file",
     "title": "Read File",
-    "description": "Read a file from the Home Assistant config directory.\n\nGeneral-purpose escape hatch — prefer a dedicated tool when one exists:\nha_manage_blueprints(action=\"get\") for a blueprint body,\nha_config_get_yaml for a config key, ha_config_get_automation/script/scene\nfor storage-mode items. Reach for ha_read_file only for raw on-disk text\nthose tools don't expose.\n\nSome files have special handling:\n- `secrets.yaml`: Values are masked for security\n- `home-assistant.log` / `home-assistant.log.fault`: Prefer\n  ha_get_logs(source='error_log') and\n  ha_get_logs(source='fault_log') over reading these directly.\n\n**Allowed Read Paths:**\n- `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`\n- `secrets.yaml` (values masked)\n- `*.yaml` at any depth under `packages/` and under the folder bound by\n  `homeassistant: packages:`\n- `home-assistant.log`, `home-assistant.log.fault` (tail only)\n- `www/**`, `themes/**`, `custom_templates/**`, `dashboards/**`, `blueprints/**`\n- `custom_components/**/*.py` (read-only)\n- Plus any custom directories OR HAOS sibling volumes (`/share`,\n  `/media`, `/ssl`) configured in the ha-mcp settings UI\nPath traversal (../) is blocked.\n\nEXAMPLE: ha_read_file(path=\"packages/alert2.yaml\", yaml_path=\"alert2\")",
+    "description": "Read a file from the Home Assistant config directory.\n\nGeneral-purpose escape hatch — prefer a dedicated tool when one exists:\nha_manage_blueprints(action=\"get\") for a blueprint body,\nha_config_get_yaml for a config key, ha_config_get_automation/script/scene\nfor storage-mode items. Reach for ha_read_file only for raw on-disk text\nthose tools don't expose.\n\nSome files have special handling:\n- `secrets.yaml`: Values are masked for security\n- `home-assistant.log` / `home-assistant.log.fault`: Prefer\n  ha_get_logs(source='error_log') and\n  ha_get_logs(source='fault_log') over reading these directly.\n\n**Allowed Read Paths:**\n- `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`\n- `secrets.yaml` (values masked)\n- `*.yaml` at any depth under `packages/` and under the folder bound by\n  `homeassistant: packages:`\n- `home-assistant.log`, `home-assistant.log.fault` (tail only)\n- `www/**`, `themes/**`, `custom_templates/**`, `dashboards/**`, `blueprints/**`\n- `custom_components/**/*.py` (read-only)\n- Plus any custom paths OR HAOS sibling volumes (`/share`,\n  `/media`, `/ssl`) configured in the ha-mcp settings UI\nPath traversal (../) is blocked.\n\nEXAMPLE: ha_read_file(path=\"packages/alert2.yaml\", yaml_path=\"alert2\")",
     "inputSchema": {
       "properties": {
         "path": {
@@ -1910,7 +1846,7 @@
   {
     "name": "ha_write_file",
     "title": "Write File",
-    "description": "Write a file to allowed directories in the Home Assistant config.\n\nCreates or updates files (custom CSS/JS for dashboards, Jinja2 macro\ntemplates, theme YAML) in restricted directories only.\n\nNot for configuration: use ha_config_set_yaml for configuration.yaml and\npackages, and ha_config_set_automation, ha_config_set_script,\nha_config_set_scene or ha_config_set_dashboard for storage-mode items.\n\n**Allowed Write Directories:**\n- `www/` - Web assets for dashboards\n- `themes/` - Theme YAML files\n- `custom_templates/` - Jinja2 template files\n- `dashboards/` - YAML-mode dashboard files\n- Plus custom directories OR HAOS sibling volumes (`/share`, `/media`, `/ssl`)\n  from the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised\nConfiguration files (configuration.yaml, etc.) cannot be written; path\ntraversal (../) is blocked.\n\nText content only. Overwriting a file that currently holds binary\ncontent still succeeds, but its prior bytes cannot be captured by\nauto-backup (only modifications/deletions of text files are\nsnapshotted); the skip is logged, the write is not blocked.\n\nWith edits, nothing is saved unless every edit applies, and the rest of\nthe file, line endings included, stays as it is. ha_read_file shows a\nCRLF file with LF; edits to it match either way. In a file that mixes\nCRLF and LF, a multi-line 'old' matches only lines stored with the line\nending it uses.\n\nAfter a write, the response says what Home Assistant needs before it\nuses the file: a theme or custom template is reloaded (post_action,\nreload_service), a custom template Home Assistant cannot load (not\n*.jinja, or over its size limit) gets a warning, as does a www/ file\nthat /local/ serves only after a restart, and a dashboards/ file lists the\nYAML dashboards that name it as their file (dashboards); they reread it\nwhen next opened. A file a dashboard !includes is not checked.\n\nEXAMPLE: ha_write_file(path=\"custom_templates/formatters.jinja\", content=\"{% macro shout(text) %}{{ text | upper }}{% endmacro %}\")\nEXAMPLE: ha_write_file(path=\"www/card.js\", edits=[{\"old\": \"const REFRESH = 30000;\", \"new\": \"const REFRESH = 10000;\"}])",
+    "description": "Write a file to allowed directories in the Home Assistant config.\n\nCreates or updates files (custom CSS/JS for dashboards, Jinja2 macro\ntemplates, theme YAML) in restricted directories only.\n\nNot for configuration: use ha_config_set_yaml for configuration.yaml and\npackages, and ha_config_set_automation, ha_config_set_script,\nha_config_set_scene or ha_config_set_dashboard for storage-mode items.\n\n**Allowed Write Directories:**\n- `www/` - Web assets for dashboards\n- `themes/` - Theme YAML files\n- `custom_templates/` - Jinja2 template files\n- `dashboards/` - YAML-mode dashboard files\n- Plus custom paths OR HAOS sibling volumes (`/share`, `/media`, `/ssl`)\n  from the ha-mcp settings UI; `/ssl` is read-only on HAOS and Supervised\nConfiguration files (configuration.yaml, etc.) are refused unless the user\nadded them as custom paths; path traversal (../) is blocked.\n\nText content only. Overwriting a file that currently holds binary\ncontent still succeeds, but its prior bytes cannot be captured by\nauto-backup (only modifications/deletions of text files are\nsnapshotted); the skip is logged, the write is not blocked.\n\nWith edits, nothing is saved unless every edit applies, and the rest of\nthe file, line endings included, stays as it is. ha_read_file shows a\nCRLF file with LF; edits to it match either way. In a file that mixes\nCRLF and LF, a multi-line 'old' matches only lines stored with the line\nending it uses.\n\nAfter a write, the response says what Home Assistant needs before it\nuses the file: a theme or custom template is reloaded (post_action,\nreload_service), a custom template Home Assistant cannot load (not\n*.jinja, or over its size limit) gets a warning, as does a www/ file\nthat /local/ serves only after a restart, and a dashboards/ file lists the\nYAML dashboards that name it as their file (dashboards); they reread it\nwhen next opened. A file a dashboard !includes is not checked.\n\nEXAMPLE: ha_write_file(path=\"custom_templates/formatters.jinja\", content=\"{% macro shout(text) %}{{ text | upper }}{% endmacro %}\")\nEXAMPLE: ha_write_file(path=\"www/card.js\", edits=[{\"old\": \"const REFRESH = 30000;\", \"new\": \"const REFRESH = 10000;\"}])",
     "inputSchema": {
       "properties": {
         "path": {
@@ -4120,7 +4056,7 @@
         "ws_command": {
           "type": "str | None",
           "default": null,
-          "description": "Advanced escape hatch: send a raw Home Assistant WebSocket command that is NOT a registered service and that no dedicated tool covers. When set, omit domain/service and the other service params. Service-invoking (call_service, execute_script) and confirm-gated radio commands are rejected. Events sent before the answer come back under events; a subscription is closed after the answer, with a warning."
+          "description": "Advanced escape hatch: send a raw Home Assistant WebSocket command that is NOT a registered service and that no dedicated tool covers. When set, omit domain/service and the other service params. ha_list_services(catalog='ws_commands') lists the commands, and which ones are refused here and why. Events sent before the answer come back under events; a subscription is closed after the answer, with a warning, except that render_template returns its rendered result."
         }
       }
     },
@@ -4172,18 +4108,18 @@
   },
   {
     "name": "ha_list_services",
-    "title": "List Available Services",
-    "description": "List available Home Assistant services with optional pagination and detail control.\n\nDiscovers services/actions that can be called via ha_call_service.\n\nEXAMPLES:\n- Light services with full parameter details: ha_list_services(domain=\"light\", detail_level=\"full\")\n- Search: ha_list_services(query=\"temperature\")\n- Next page: ha_list_services(offset=50)",
+    "title": "List Services, Commands and LLM Tools",
+    "description": "List available Home Assistant services, WebSocket commands or LLM API tools.\n\nFor the own commands of an integration with a config entry, prefer\nha_get_integration(entry_id=..., include_ws_commands=True) with\nha_set_integration(entry_id=..., ws_command=...): it checks the entry, takes\nconfirm and can keep collecting events. catalog=\"ws_commands\" covers every\nintegration and Core itself, as ha_call_service(ws_command=...) sends them.\n\nEXAMPLES:\n- Light services with full parameter details: ha_list_services(domain=\"light\", detail_level=\"full\")\n- Search: ha_list_services(query=\"temperature\")\n- Next page: ha_list_services(offset=50)\n- KNX WebSocket commands with their schemas: ha_list_services(catalog=\"ws_commands\", domain=\"knx\", detail_level=\"full\")\n- Tools KNX provides to LLM APIs: ha_list_services(catalog=\"llm_tools\", domain=\"knx\")",
     "inputSchema": {
       "properties": {
         "domain": {
           "type": "str | None",
-          "description": "Filter by domain (e.g., 'light', 'switch', 'climate').",
+          "description": "Filter by domain (e.g., 'light', 'switch', 'climate'). For ws_commands the command's prefix before '/', for llm_tools the integration providing the tool.",
           "default": null
         },
         "query": {
           "type": "str | None",
-          "description": "Search in service names and descriptions.",
+          "description": "Search in service names and descriptions; command names for ws_commands; tool names, titles and descriptions for llm_tools.",
           "default": null
         },
         "limit": {
@@ -4193,7 +4129,7 @@
             "ge": 1,
             "le": 200
           },
-          "description": "Max services to return per page"
+          "description": "Max records to return per page"
         },
         "offset": {
           "type": "int",
@@ -4201,22 +4137,27 @@
           "constraints": {
             "ge": 0
           },
-          "description": "Number of services to skip for pagination"
+          "description": "Number of records to skip for pagination"
         },
         "detail_level": {
           "type": "Literal['summary', 'full']",
           "default": "summary",
-          "description": "'summary': name, description, domain, service, target and response when the service returns data. 'full': additionally include parameter field schemas."
+          "description": "'full' adds each record's parameters to its 'summary': fields for services, schema for ws_commands and llm_tools. service_fields lists the keys."
         },
         "service_fields": {
           "type": "str | list[str] | None",
           "default": null,
-          "description": "Project each service record to only the specified keys. E.g. [\"name\", \"description\"] returns slim service records. None = full records. Unknown keys yield empty records. Available keys: name, description, domain, service, target (when present), response (when present), fields (full mode only)."
+          "description": "Project each service record to only the specified keys. E.g. [\"name\", \"description\"] returns slim service records. None = full records. Unknown keys yield empty records. Available keys: name, description, domain, service, target (when present), response (when present), fields (full mode only). ws_commands records: command, dispatchable, refusal (when refused), schema, description_complete, undescribed_fields (when present), the last three in full mode only. llm_tools records: api, name, title, description, integration, annotations, schema (full mode only)."
         },
         "fields": {
           "type": "str | list[str] | None",
           "default": null,
           "description": "Return only the specified top-level response keys to reduce response size (e.g. [\"services\"]). None = full response. Available keys: success, domains, services, total_count, count, offset, limit, has_more, next_offset, detail_level, filters_applied."
+        },
+        "catalog": {
+          "type": "Literal['services', 'ws_commands', 'llm_tools']",
+          "default": "services",
+          "description": "What to list; the records come back under services in every catalog. 'services': registered services, for ha_call_service(domain, service), keyed 'domain.service'. 'ws_commands': the WebSocket commands registered on the running instance, custom integrations' included, keyed by command; dispatchable tells whether ha_call_service(ws_command=...) sends the command, refusal says why not and names the tool to use where there is one. Its data is judged in the call. 'llm_tools': the tools integrations provide to Core's LLM APIs (ha-mcp's own excluded), keyed 'api.name', with the schema a model gets; ha_call_service cannot call them. The last two need the ha_mcp_tools component."
         }
       }
     },
@@ -4224,7 +4165,7 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
-      "openWorldHint": false
+      "openWorldHint": true
     },
     "tags": [
       "Service & Device Control"
