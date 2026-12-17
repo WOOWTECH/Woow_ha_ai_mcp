@@ -253,9 +253,10 @@ a `variables` block, repeats key names from the config it checks. A write whose
 arguments name a hidden entity_id is refused before it runs, but when the tool
 builds the config from what is stored (`python_transform`,
 `take_control_of_blueprint`), a key can name a hidden entity_id that the
-arguments never named, and that warning returns it unscanned. The developer-mode `ha_dev_*` tools are not scanned either: developer
-mode is a development and testing override that can change settings and replace
-the running server, and its reads (a stored security-policy rule, for example)
+arguments never named, and that warning returns it unscanned. The developer-mode
+tool `ha_dev_manage_mcp_server` is not scanned either: developer mode is a
+development and testing override that can change settings and restart the server,
+and its reads (a stored security-policy rule, for example)
 can return a hidden entity_id.
 
 One diagnostic path is deliberately outside that guarantee by default:
@@ -588,6 +589,7 @@ versions redirect to any spec-valid callback.
   this is a configuration or usage issue, not a security vulnerability.
   Tool visibility controls (`ENABLED_TOOL_MODULES`, group toggles) exist for
   this purpose.
+- Reports about the File & YAML Tools caller token (`_ha_mcp_token`) itself. It guards against accidental direct service calls. Administrators can read it by design, and it grants no Home Assistant access on its own.
 - Prompt injection that only travels through read-only tool return values —
   the MCP client controls what the LLM sees and acts on; hardening that path
   is the client's responsibility (see [Threat Model](#threat-model) above).
