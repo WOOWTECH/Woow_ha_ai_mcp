@@ -23,8 +23,13 @@ from typing import Any
 
 from .backup_entity_ids import _manager, restore_registry_icon, with_registry_icon
 from .backup_helper_target import stored_target
+from .backup_registry_items import _without
 from .client.rest_client import HomeAssistantCommandError
-from .tools.zone_home import HOME_ZONE, is_home_zone_id
+from .tools.zone_home import (
+    HOME_ZONE,
+    is_home_zone_id,
+    yaml_settings_warning,
+)
 
 
 async def fetch_zone(client: Any, zone_id: str) -> Any:
@@ -66,7 +71,7 @@ async def _recreate(client: Any, payload: dict[str, Any]) -> dict[str, Any]:
     zones = bm._require_list(
         await bm._ws_send(client, {"type": "zone/list"}), "zone/list"
     )
-    restored = next((z for z in zones if bm._strip_readonly(z, "id") == fields), None)
+    restored = next((z for z in zones if _without(z, "id") == fields), None)
     if restored is not None:
         return {**restored, "restore_mode": "already_recreated"}
     created = await bm._ws_send(client, {**fields, "type": "zone/create"})
@@ -85,10 +90,12 @@ async def restore_zone(client: Any, zone_id: str, payload: dict[str, Any]) -> An
     """
     bm = _manager()
     if "home_zone" in payload:
+        warned = await yaml_settings_warning(client)
         await bm._ws_send(
             client, {"type": "config/core/update", **payload["home_zone"]}
         )
-        return payload["home_zone"]
+        home: dict[str, Any] = payload["home_zone"]
+        return {**home, "warnings": warned} if warned else home
     recorded = "registry_icon" in payload
     registry_icon = payload.pop("registry_icon", None)
     try:

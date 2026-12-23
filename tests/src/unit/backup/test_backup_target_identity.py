@@ -59,6 +59,10 @@ from ._backup_restore_helpers import run_restore
 _ITEMS = [
     pytest.param("helper_input_boolean", "input_boolean", {}, id="input_boolean"),
     pytest.param("zone", "zone", {"latitude": 1.0, "longitude": 2.0}, id="zone"),
+    # A zone's snapshot from when ha_config_set_helper wrote zones.
+    pytest.param(
+        "helper_zone", "zone", {"latitude": 1.0, "longitude": 2.0}, id="helper_zone"
+    ),
 ]
 
 
@@ -344,7 +348,7 @@ async def test_a_tool_error_on_apply_names_the_safety_backup(
 
     reply, raised = await failed_restore(core_client, name)
 
-    assert reply["error"]["code"] == "COMPONENT_NOT_INSTALLED"
+    assert reply["error"]["code"] == "COMPONENT_OUTDATED"
     assert reply["data"]["safety_backup"] is not None
     assert reply["data"]["apply_status"] == "unknown"
     assert isinstance(raised.__cause__, ToolError)
@@ -512,9 +516,9 @@ async def test_settings_keeps_a_structured_tool_error(
     rendered = run_restore(settings_script, {"status": status, "json": body}, name)
 
     assert status == 409
-    assert body["error"]["code"] == "COMPONENT_NOT_INSTALLED"
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
     assert body["data"]["apply_status"] == "unknown"
-    assert "too old" in " ".join(rendered.alerts)
+    assert "must be the same version" in " ".join(rendered.alerts)
 
 
 def test_settings_names_a_recreated_helper_s_mapping_warning_once(

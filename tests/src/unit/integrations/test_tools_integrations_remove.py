@@ -315,11 +315,12 @@ async def test_an_unreadable_registry_entry_is_not_reported_missing(
 async def test_an_entity_with_a_state_but_no_registry_entry_is_not_reported_missing(
     hass: HomeAssistant, tools: IntegrationTools
 ) -> None:
-    """zone.home has a state but no registry entry; the caller learns it is
-    configured elsewhere, not that it is missing."""
-    assert await async_setup_component(hass, "zone", {})
+    """A timer state set through the API has no registry entry; the caller
+    learns that, not that the timer is missing."""
+    assert await async_setup_component(hass, "timer", {})
+    hass.states.async_set("timer.tea", "idle")
 
-    error = await _refusal(tools, "zone.home", helper_type="zone")
+    error = await _refusal(tools, "timer.tea", helper_type="timer")
 
     assert error["code"] == "RESOURCE_NOT_FOUND"
     assert "no entity registry entry" in error["message"]
@@ -422,7 +423,7 @@ async def test_a_flow_helper_missing_from_registry_and_state_is_reported_missing
 
     assert error["code"] == "ENTITY_NOT_FOUND"
     assert "template.ghost" in error["message"]
-    assert "May indicate" in error["message"]
+    assert "It may have been removed" in error["message"]
     assert "ha_search" in error["message"]
 
 
