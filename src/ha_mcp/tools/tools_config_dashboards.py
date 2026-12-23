@@ -166,7 +166,7 @@ async def _attach_dashboard_skill(
         caps = await get_component_caps(client)
     except ToolError:
         caps = None
-    if MandatoryBPS and (caps is None or "dashboard_cards" not in caps.capabilities):
+    if MandatoryBPS and (caps is None or caps.outdated):
         files += ("references/dashboard-cards.md",)
     attach_skill_content(
         response,
@@ -901,7 +901,7 @@ async def _dashboards_via_component(
     component is the tool's error.
     """
     caps = await get_component_caps(client)
-    if not component_supports(caps, "dashboards"):
+    if not component_supports(caps):
         return None
     kwargs: dict[str, Any] = {"mode": mode}
     if url_path is not None:
@@ -948,8 +948,8 @@ async def _component_dashboard_rows(client: Any) -> list[dict[str, Any]] | None:
     carry resolved ``!secret`` plaintext, and the body-serving paths still exclude
     YAML — ``get`` via the component's ``yaml_excluded`` status and ``search`` by
     reading only ``mode == "storage"`` rows. The additive ``mode`` tag is preserved
-    on every row so those exclusions can key off it. ``None`` (component unavailable
-    / malformed) routes the caller to the legacy list read.
+    on every row so those exclusions can key off it. ``None`` (no component,
+    or ``legacy_component_fallback``) routes the caller to the legacy list read.
     """
     result = await _dashboards_via_component(client, "list")
     if result is None:
@@ -980,8 +980,8 @@ async def _component_dashboard_config(
 async def _component_dashboard_read(
     client: Any, url_path: str | None
 ) -> tuple[str | None, dict[str, Any] | None]:
-    """The component ``get``'s status and config; ``(None, None)`` when the
-    component is unavailable or its body is malformed.
+    """The component ``get``'s status and config; ``(None, None)`` when no
+    component answers, or it fails with ``legacy_component_fallback`` on.
 
     ``no_config`` is Core's ``ConfigNotFound`` (see ``dashboard_read_errors``).
     """

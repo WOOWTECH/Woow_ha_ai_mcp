@@ -7,9 +7,8 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from ..helper_collections import collection_owner
+from ..helper_collections import collection_owner, storage_helper_domains
 from .constants import (
-    COLLECTION_HELPER_DOMAINS,
     ENTITY_COMPONENTS_KEY,
     FLOW_HELPER_DOMAINS,
     MAX_BODY_BYTES,
@@ -188,8 +187,8 @@ def _stored_helpers(
 def _entity_configs(hass: HomeAssistant, domains: Iterable[str]) -> dict[str, Any]:
     """Map ``entity_id`` -> the ``_config`` its entity was built from.
 
-    For a helper outside the storage (a YAML zone, the home zone) this is the
-    config it was defined with. The domain's ``EntityComponent`` is in
+    For a helper outside the storage (a YAML helper) this is the config it was
+    defined with. The domain's ``EntityComponent`` is in
     ``hass.data['entity_components'][domain]``. All access is getattr-guarded.
     """
     configs: dict[str, Any] = {}
@@ -262,11 +261,12 @@ def _search_helpers(
     # + ``initial``, …), falling back to the live state attributes for a helper
     # with no config (see _helper_bodies). The name still comes from the CURRENT
     # friendly_name, not the creation-time storage name.
-    bodies = _helper_bodies(hass, view, COLLECTION_HELPER_DOMAINS)
+    collection_domains = storage_helper_domains(hass)
+    bodies = _helper_bodies(hass, view, collection_domains)
     for state in _iter_states(hass):
         entity_id = getattr(state, "entity_id", "") or ""
         domain = entity_id.split(".")[0] if "." in entity_id else ""
-        if domain not in COLLECTION_HELPER_DOMAINS:
+        if domain not in collection_domains:
             continue
         attrs = getattr(state, "attributes", None) or {}
         name = attrs.get("friendly_name", entity_id)
