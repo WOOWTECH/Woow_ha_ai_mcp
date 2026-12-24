@@ -9,7 +9,7 @@ server uses them only when the component's version equals its own.
   cached probe tells the server whether the component is installed and of its
   own version.
 * ``ha_mcp_tools/search`` — a unified in-process search over live registries and
-  states, joined and scored, mirroring today's ``ha_search`` response envelope.
+  states, in the ``ha_search`` response envelope.
   ``result_fields`` opts in to generic group metadata. It resolves areas and
   floors, filters states before pagination, and serves queryless listings and
   windows beyond the advisory limit.
@@ -18,10 +18,9 @@ server uses them only when the component's version equals its own.
 * ``ha_mcp_tools/exposure_settings`` and ``ha_mcp_tools/sensor_option_check`` —
   Core's assistants and stored exposure settings, and the checks of Core's own
   settings tool on a sensor's options. See ``entity_settings.py``.
-* ``ha_mcp_tools/overview`` — the raw in-process reads the server's
-  ``get_system_overview`` + ``ha_get_overview`` wrapper consume (states,
-  services, entity/device/area registries, ``hass.config``) in one call; the
-  server reads notifications and repairs from Core's own commands.
+* ``ha_mcp_tools/overview`` — returns in one call the in-process reads
+  ``ha_get_overview`` assembles: Core's states, the service names, and the entity and
+  area registry rows, each entity with the name and area Core resolves.
 * ``ha_mcp_tools/helpers_list`` — flow helpers
   (``ConfigEntry.options``/``title``/``entry_id``, never ``entry.data``), each
   with its current entity_id and name from the registry, for the server's
@@ -126,9 +125,10 @@ server uses them only when the component's version equals its own.
   user, with full ids and the texts Core's formatter does not present (submit
   label, menu option descriptions, select option and object field labels).
   See ``flow_step.py``.
-* ``ha_mcp_tools/integration_search`` — Core's own search of the integrations
-  and helpers that can be set up (``config__search_integrations``), its
-  arguments and answer passed through. See ``core_tool.py``.
+* ``ha_mcp_tools/integration_search`` and ``ha_mcp_tools/name_search`` — Core's
+  own search of the integrations and helpers that can be set up
+  (``config__search_integrations``) and its name search (``search__search``),
+  their arguments and answers passed through. See ``core_tool.py``.
 * ``ha_mcp_tools/llm_tool_call`` — calls a tool of any LLM API registered in
   Core but ha-mcp's own, as the connection's user, and returns Core's
   ``ToolResult`` whole. ``read_only`` refuses a tool Core does not annotate as
@@ -162,6 +162,15 @@ server uses them only when the component's version equals its own.
   function on Core's statistics, preferences and states and the connected
   user's dismissals, with its map of the field each slot fills. Read only. See
   ``energy_suggestions.py``.
+* ``ha_mcp_tools/overview_insights`` — the overview's controllable and
+  sensor domains and the Home dashboard's summaries, from the installed
+  frontend's own rules on Core's states, services and registries, without the
+  entities an optional ``visibility`` wire hides. Read only. See
+  ``overview_insights.py``.
+* ``ha_mcp_tools/statistics_issues`` — for Core's sensor statistics repairs,
+  the Statistics tab's issue text and the title, text and fixes of the
+  statistics dialog the Repairs page opens, from the installed build. Read
+  only. See ``statistics_issues.py``.
 * ``ha_mcp_tools/config_entry_health`` — each config entry's health as the
   integration health dialog rates it, computed by the installed frontend's own
   function on the entry, its registry rows and states and the Repairs, system
@@ -189,7 +198,8 @@ server uses them only when the component's version equals its own.
   additionally accepts a raw ``visibility`` config dict; when present it excludes
   the server's opt-in hidden entities before counts/pagination (the pure
   :func:`_visibility_hidden_set` mirrors the server's ``hidden_entity_ids``, with
-  the Assist dimension delegated to core's ``async_should_expose``), so
+  the Assist dimension delegated to Core's read-only
+  ``ExposedEntities.async_get_should_expose``), so
   ``ha_search`` can route through the component even with an active filter.
   An allowlist match authorizes past category, HA-hidden, and Assist filters.
   A degraded dimension (unknown
@@ -313,14 +323,14 @@ Design notes that are load-bearing:
 * **Data minimization.** Flow-helper indexing reads ``ConfigEntry.options`` /
   ``title`` only — **never** ``ConfigEntry.data`` (integration credentials).
 * **Search result bodies come from saved editor definitions.** Search matches
-  automations, scripts and scenes against their loaded configuration. When
+  automations, scripts and scenes against what Core's own tools return. When
   requested, automation and script bodies come from the editor file with YAML
   tags preserved. A package match directs callers to ``ha_config_get_yaml``
   for the source. Scenes return metadata only.
 * **Resolved secrets are scrubbed from the match corpus.** Because YAML bodies
   (and flow-helper options) can hold ``!secret`` values resolved to plaintext,
   a body leaf that exactly equals a ``secrets.yaml`` value is dropped before
-  scoring (:func:`_load_secret_values`) — otherwise a query equal to a suspected
+  matching (:func:`_load_secret_values`) — otherwise a query equal to a suspected
   secret would confirm it via ``match_in_config`` (a probe oracle). Blocked, not
   merely unemitted.
 * **Event-loop hygiene.** Every registry/state join is a pure in-memory read
@@ -379,9 +389,10 @@ from .. import (
     history_page,
     loaded_config,
     log_time_window,
+    overview_insights,
     recorder_status,
-    registry_name_search,
     scene_editor,
+    statistics_issues,
     supervisor_log,
     system_log_entries,
     todo_items,
@@ -447,12 +458,13 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     lookups,
     oauth_callbacks,
     overview,
+    overview_insights,
     recorder_status,
     registries,
-    registry_name_search,
     scene_editor,
     search,
     services,
+    statistics_issues,
     supervisor_log,
     system,
     system_log_entries,
