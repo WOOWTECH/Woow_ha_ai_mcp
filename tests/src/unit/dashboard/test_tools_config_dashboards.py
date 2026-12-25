@@ -14,7 +14,6 @@ Core stores a dashboard under an id slugified from its url_path
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,6 +27,7 @@ from homeassistant.setup import async_setup_component
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import (
     HomeAssistantClient,
+    HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
 from ha_mcp.tools import tools_config_dashboards
@@ -49,15 +49,14 @@ def _sent_types(spy: MagicMock) -> list[str]:
 
 
 async def _create_dashboard(client: HomeAssistantClient, url_path: str) -> None:
-    created = await client.send_websocket_message(
+    await client.run_ws_command(
         {"type": "lovelace/dashboards/create", "url_path": url_path, "title": "T"}
     )
-    assert created["success"], created
 
 
 async def _listed_url_paths(client: HomeAssistantClient) -> list[str]:
-    listed = await client.send_websocket_message({"type": "lovelace/dashboards/list"})
-    return [row["url_path"] for row in listed["result"]]
+    listed = await client.run_ws_command({"type": "lovelace/dashboards/list"})
+    return [row["url_path"] for row in listed]
 
 
 @pytest.fixture
@@ -71,14 +70,13 @@ async def internal_id_dashboard(
 ) -> None:
     """``resolved-path``, which Core stores under the id ``resolved_path``."""
     await _create_dashboard(core_client, "resolved-path")
-    saved = await core_client.send_websocket_message(
+    await core_client.run_ws_command(
         {
             "type": "lovelace/config/save",
             "url_path": "resolved-path",
             "config": _STORED_CONFIG,
         }
     )
-    assert saved["success"], saved
 
 
 # -----------------------------------------------------------------------------
@@ -96,12 +94,12 @@ class TestIsUnknownDashboard:
     async def test_cores_unknown_identifier_reply_is_recognised(
         self, core_client: HomeAssistantClient
     ) -> None:
-        reply = await core_client.send_websocket_message(
-            {"type": "lovelace/config", "url_path": "never-created"}
-        )
+        with pytest.raises(HomeAssistantCommandError) as refused:
+            await core_client.run_ws_command(
+                {"type": "lovelace/config", "url_path": "never-created"}
+            )
 
-        assert reply["success"] is False
-        assert is_unknown_dashboard(str(reply["error"])) is True
+        assert is_unknown_dashboard(str(refused.value)) is True
 
     @pytest.mark.usefixtures("lovelace")
     async def test_cores_empty_dashboard_reply_is_not_an_unknown_identifier(
@@ -110,12 +108,12 @@ class TestIsUnknownDashboard:
         """Core's "No config found." for a dashboard with nothing saved must NOT
         trigger a lazy retry, otherwise the caller's empty-state path is hidden."""
         await _create_dashboard(core_client, "empty-dash")
-        reply = await core_client.send_websocket_message(
-            {"type": "lovelace/config", "url_path": "empty-dash"}
-        )
+        with pytest.raises(HomeAssistantCommandError) as refused:
+            await core_client.run_ws_command(
+                {"type": "lovelace/config", "url_path": "empty-dash"}
+            )
 
-        assert reply["success"] is False
-        assert is_unknown_dashboard(str(reply["error"])) is False
+        assert is_unknown_dashboard(str(refused.value)) is False
 
 
 # -----------------------------------------------------------------------------
@@ -130,8 +128,8 @@ class TestLazyResolveAndRetry:
     ) -> None:
         with patch.object(
             core_client,
-            "send_websocket_message",
-            wraps=core_client.send_websocket_message,
+            "run_ws_command",
+            wraps=core_client.run_ws_command,
         ) as spy:
             result = await DashboardConfigTools(core_client).ha_config_get_dashboard(
                 url_path="resolved-path"
@@ -150,8 +148,8 @@ class TestLazyResolveAndRetry:
         await _create_dashboard(core_client, "empty-dash")
         with patch.object(
             core_client,
-            "send_websocket_message",
-            wraps=core_client.send_websocket_message,
+            "run_ws_command",
+            wraps=core_client.run_ws_command,
         ) as spy:
             result = await DashboardConfigTools(core_client).ha_config_get_dashboard(
                 url_path="empty-dash"
@@ -168,8 +166,8 @@ class TestLazyResolveAndRetry:
         with (
             patch.object(
                 core_client,
-                "send_websocket_message",
-                wraps=core_client.send_websocket_message,
+                "run_ws_command",
+                wraps=core_client.run_ws_command,
             ) as spy,
             pytest.raises(ToolError) as exc_info,
         ):
@@ -217,8 +215,8 @@ class TestLazyResolveAndRetry:
     ) -> None:
         with patch.object(
             core_client,
-            "send_websocket_message",
-            wraps=core_client.send_websocket_message,
+            "run_ws_command",
+            wraps=core_client.run_ws_command,
         ) as spy:
             result = await DashboardConfigTools(core_client).ha_config_get_dashboard(
                 url_path="resolved_path"
@@ -276,12 +274,12 @@ class TestDeleteDashboard:
         assert "resolved-path" not in await _listed_url_paths(core_client)
 
     @pytest.mark.usefixtures("lovelace")
-    async def test_unresolvable_url_path_raises_resource_not_found(
+    async def test_an_identifier_core_lists_nothing_under_gets_cores_not_found(
         self, core_client: HomeAssistantClient
     ) -> None:
-        """No registry match: the canonical RESOURCE_NOT_FOUND shape with
-        top-level ``action`` and ``url_path`` matching the idempotent
-        already-deleted success branch, naming the dashboards that exist."""
+        """No registry match: the delete still goes to Core, and its own
+        ``not_found`` answer comes back, where the tool used to answer for it
+        without asking."""
         await _create_dashboard(core_client, "real-dash")
 
         with pytest.raises(ToolError) as exc_info:
@@ -292,8 +290,10 @@ class TestDeleteDashboard:
         body = error_body(exc_info)
         assert body["success"] is False
         assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
-        assert "ghost-dash" in body["error"]["message"]
-        assert "real-dash" in json.dumps(body)
+        assert body["ha_error_code"] == "not_found"
+        assert body["error"]["message"] == (
+            "Failed to delete dashboard: Unable to find dashboard_id ghost-dash"
+        )
         assert body["action"] == "delete"
         assert body["url_path"] == "ghost-dash"
         # The pre-#1300 hard-coded resource_type / identifier are dropped —
@@ -302,18 +302,19 @@ class TestDeleteDashboard:
         assert "identifier" not in body
 
     async def test_unreadable_registry_raises_service_failure(
-        self, core_client: HomeAssistantClient, caplog: pytest.LogCaptureFixture
+        self, core_client: HomeAssistantClient
     ) -> None:
-        """A registry reply without a dashboard list (Core without ``lovelace``
-        refuses the command) is logged and is not reported as a missing
-        dashboard, and nothing is deleted."""
+        """Core without ``lovelace`` refuses the registry read: its refusal is
+        not reported as a missing dashboard, and nothing is deleted."""
+        with pytest.raises(HomeAssistantCommandError) as refused:
+            await core_client.run_ws_command({"type": "lovelace/dashboards/list"})
+
         with (
             patch.object(
                 core_client,
-                "send_websocket_message",
-                wraps=core_client.send_websocket_message,
+                "run_ws_command",
+                wraps=core_client.run_ws_command,
             ) as spy,
-            caplog.at_level(logging.WARNING, logger=_LOGGER_NAME),
             pytest.raises(ToolError) as exc_info,
         ):
             await DashboardConfigTools(core_client).ha_config_delete_dashboard(
@@ -326,27 +327,26 @@ class TestDeleteDashboard:
         assert "not found" not in body["error"]["message"].lower()
         assert body["action"] == "delete"
         assert body["url_path"] == "existing-dash"
-        assert any("unexpected shape" in rec.message for rec in caplog.records)
+        assert body["ha_error_code"] == refused.value.code
         assert "lovelace/dashboards/delete" not in _sent_types(spy)
 
     @pytest.mark.usefixtures("lovelace")
-    async def test_already_deleted_returns_idempotent_success_shape(
+    async def test_a_dashboard_deleted_meanwhile_gets_cores_not_found(
         self, core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Another client deletes the dashboard between the registry read and
-        the delete: Core's ``not_found`` reply is the idempotent success shape,
-        with the ``action`` + ``url_path`` keys the 404 path mirrors."""
+        the delete: Core's ``not_found`` answer is passed on, not reported as
+        a delete this call made."""
         await _create_dashboard(core_client, "stale-dash")
         real_fetch = tools_config_dashboards.fetch_dashboards_list
 
         async def fetch_then_deleted_elsewhere(
             client: HomeAssistantClient,
-        ) -> list[dict[str, Any]] | None:
+        ) -> list[dict[str, Any]]:
             rows = await real_fetch(client)
-            gone = await client.send_websocket_message(
+            await client.run_ws_command(
                 {"type": "lovelace/dashboards/delete", "dashboard_id": "stale_dash"}
             )
-            assert gone["success"], gone
             return rows
 
         monkeypatch.setattr(
@@ -355,21 +355,22 @@ class TestDeleteDashboard:
             fetch_then_deleted_elsewhere,
         )
 
-        result = await DashboardConfigTools(core_client).ha_config_delete_dashboard(
-            url_path="stale-dash"
-        )
+        with pytest.raises(ToolError) as exc_info:
+            await DashboardConfigTools(core_client).ha_config_delete_dashboard(
+                url_path="stale-dash"
+            )
 
-        assert result["success"] is True
-        assert result["action"] == "delete"
-        assert result["url_path"] == "stale-dash"
-        assert "resource_type" not in result
-        assert "identifier" not in result
+        body = error_body(exc_info)
+        assert body["ha_error_code"] == "not_found"
+        assert body["error"]["message"] == (
+            "Failed to delete dashboard: Unable to find dashboard_id stale_dash"
+        )
 
     @pytest.mark.usefixtures("lovelace")
     async def test_not_found_text_without_core_code_is_a_failure(
         self, core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Only Core's ``not_found`` code means already deleted, not message text."""
+        """Core's code decides what a refusal is, not its message text."""
         await _create_dashboard(core_client, "stale-dash")
         # Core fails to remove the dashboard's storage file.
         monkeypatch.setattr(
@@ -411,8 +412,8 @@ class TestDeleteDashboard:
         with (
             patch.object(
                 core_client,
-                "send_websocket_message",
-                wraps=core_client.send_websocket_message,
+                "run_ws_command",
+                wraps=core_client.run_ws_command,
             ) as spy,
             pytest.raises(ToolError) as exc_info,
         ):
@@ -519,5 +520,5 @@ class TestDeleteDashboard:
         assert result["url_path"] == "lovelace"
         assert "lovelace" not in await _listed_url_paths(core_client)
         # The panel Core serves at /lovelace once the item is gone.
-        panels = await core_client.send_websocket_message({"type": "get_panels"})
-        assert result["panel"] == panels["result"]["lovelace"]
+        panels = await core_client.run_ws_command({"type": "get_panels"})
+        assert result["panel"] == panels["lovelace"]

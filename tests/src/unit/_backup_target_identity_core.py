@@ -18,12 +18,11 @@ from homeassistant.helpers import entity_registry as er
 from starlette.requests import Request
 
 from ha_mcp import backup_manager as bm
-from ha_mcp import config
+from ha_mcp import backup_yaml, config
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.server import HomeAssistantSmartMCPServer
 from ha_mcp.settings_ui import build_settings_handlers
-from ha_mcp.tools import tools_filesystem
 from ha_mcp.tools.component_api import raise_component_outdated
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
@@ -35,21 +34,19 @@ async def create_named(
     client: HomeAssistantClient, helper_type: str, name: str, **fields: Any
 ) -> str:
     """A storage helper called ``name``; its storage id (Core's slug of the name)."""
-    created = await client.send_websocket_message(
+    created = await client.run_ws_command(
         {"type": f"{helper_type}/create", "name": name, **fields}
     )
-    assert created["success"], created
-    return str(created["result"]["id"])
+    return str(created["id"])
 
 
 async def rename_item(
     client: HomeAssistantClient, helper_type: str, item_id: str, name: str
 ) -> None:
     """Change the stored name of a helper, as an edit after a backup does."""
-    updated = await client.send_websocket_message(
+    await client.run_ws_command(
         {"type": f"{helper_type}/update", f"{helper_type}_id": item_id, "name": name}
     )
-    assert updated["success"], updated
 
 
 def entity_of(registry: er.EntityRegistry, platform: str, item_id: str) -> str:
@@ -83,16 +80,14 @@ async def held_by(
 async def create_tag(
     client: HomeAssistantClient, tag_id: str, name: str | None = None
 ) -> None:
-    created = await client.send_websocket_message(
+    await client.run_ws_command(
         {"type": "tag/create", "tag_id": tag_id, **({"name": name} if name else {})}
     )
-    assert created["success"], created
 
 
 async def tag_ids(client: HomeAssistantClient) -> list[str]:
-    listed = await client.send_websocket_message({"type": "tag/list"})
-    assert listed["success"], listed
-    return [str(tag["id"]) for tag in listed["result"]]
+    listed = await client.run_ws_command({"type": "tag/list"})
+    return [str(tag["id"]) for tag in listed]
 
 
 async def remove_tag(
@@ -142,7 +137,7 @@ async def yaml_snapshot_whose_write_is_refused(
     await write_config_files(
         hass, {"packages/alerts.yaml": "alert2:\n  defaults: {}\n"}
     )
-    call = tools_filesystem.call_mcp_tools_service
+    call = backup_yaml.call_mcp_tools_service
 
     async def refuse_the_write(
         client: Any, service: str, data: dict[str, Any], **kw: Any
@@ -151,7 +146,7 @@ async def yaml_snapshot_whose_write_is_refused(
             raise_component_outdated("0.0.0")
         return await call(client, service, data, **kw)
 
-    monkeypatch.setattr(tools_filesystem, "call_mcp_tools_service", refuse_the_write)
+    monkeypatch.setattr(backup_yaml, "call_mcp_tools_service", refuse_the_write)
     return place_snapshot(
         manager.backup_dir,
         "yaml.alerts.20260521_120000.yaml",

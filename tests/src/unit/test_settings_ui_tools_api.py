@@ -88,6 +88,16 @@ class TestToolRows:
 
         assert rows["ha_manage_security_policy"]["disabled_by_beta"] is False
 
+    async def test_a_row_carries_its_whole_summary(
+        self, monkeypatch: pytest.MonkeyPatch, core_client: HomeAssistantClient
+    ) -> None:
+        """One summary is longer than 200 characters, the other wraps a line."""
+        body = await _tools(app_server(monkeypatch, core_client))
+        rows = {row["name"]: row["description"] for row in body["tools"]}
+
+        assert rows["ha_manage_pipeline"].endswith("integrations give assistants.")
+        assert rows["ha_config_set_helper"].endswith("and config subentries.")
+
     async def test_a_beta_gated_row_is_labelled_beta(
         self, monkeypatch: pytest.MonkeyPatch, core_client: HomeAssistantClient
     ) -> None:
@@ -341,6 +351,24 @@ class TestStrictModeKeepsTheSkillGuide:
 
         assert response.status_code == 409
         assert "ha_get_skill_guide" in response.text
+
+    async def test_hiding_the_skill_guide_from_agents_in_strict_mode_is_refused(
+        self, strict: Any
+    ) -> None:
+        """An agent reads the key through it, like any other client."""
+        hidden = {"states": {}, "llm_api": {"ha_get_skill_guide": False}}
+        strict(True)
+        refused = await _save(hidden)
+        strict(False)
+        saved = await _save(hidden)
+        strict(True)
+        resent = await _save(hidden)
+
+        assert refused.status_code == 409
+        assert "ha_get_skill_guide" in refused.text
+        assert saved.status_code == 200
+        # The page sends the whole map with every save.
+        assert resent.status_code == 200
 
     async def test_unreadable_settings_keep_the_skill_guide_on(
         self, strict: Any, monkeypatch: pytest.MonkeyPatch

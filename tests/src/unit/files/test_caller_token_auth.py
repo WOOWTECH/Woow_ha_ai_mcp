@@ -364,8 +364,10 @@ async def test_the_component_reason_is_surfaced_verbatim(
     remedies (reload, admin rights) cannot fix a manifest."""
     await set_component_version(hass, None)
 
-    with pytest.raises(ToolError, match="manifest version could not be read"):
+    with pytest.raises(ToolError, match="manifest version could not be read") as exc:
         await call_mcp_tools_service(core_client, SERVICE_LIST_FILES, {"path": "www"})
+
+    assert error_body(exc)["ha_error_code"] == "manifest_unreadable"
 
 
 async def test_a_component_of_the_servers_version_is_accepted(
@@ -435,7 +437,7 @@ async def test_a_component_that_changed_version_behind_the_server_is_told_to_upd
 
 @pytest.fixture
 def tools(core_client: HomeAssistantClient) -> ServiceTools:
-    return ServiceTools(core_client, None)
+    return ServiceTools(core_client)
 
 
 @pytest.mark.parametrize("domain", ["ha_mcp_tools", "HA_MCP_TOOLS", "  ha_mcp_tools  "])

@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from typing import Any, NoReturn
 
 from ..client.rest_client import (
+    HomeAssistantCommandError,
     HomeAssistantCommandNotSent,
     HomeAssistantConnectionError,
 )
@@ -21,11 +22,11 @@ from ..read_only import PIPELINE_ALLOWED, is_read_only, read_only_error_response
 from .backup_access import guard_snapshot_route
 from .component_advice import raise_component_unusable
 from .component_api import (
-    UNKNOWN_COMMAND_CODE,
     component_failed,
     component_supports,
     get_component_caps,
     invalidate_caps,
+    is_unknown_command,
     raise_malformed_reply,
 )
 from .config_entry_flow import is_component_domain
@@ -33,7 +34,7 @@ from .core_contract import available, llm_tools
 from .helpers import raise_tool_error
 from .integration_ws_commands import raise_unanswered
 from .script_sequence_run import _PAYLOAD_KEYS
-from .util_helpers import redacted_values_refusal
+from .util_helpers import refuse_redacted_values
 
 _CALL = "ha_mcp_tools/llm_tool_call"
 _LISTING = "ha_manage_pipeline() lists the LLM APIs"
@@ -153,15 +154,7 @@ async def call_llm_tool(
     for action in _run_actions(data):
         domain, _, service = action.partition(".")
         guard_snapshot_route(domain=domain, service=service)
-    if refusal := redacted_values_refusal(data):
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                refusal.message,
-                context=context,
-                suggestions=refusal.suggestions,
-            )
-        )
+    refuse_redacted_values(data, context)
     caps = await get_component_caps(client, strict=True)
     if not component_supports(caps):
         raise_component_unusable(caps, "an LLM API tool cannot be called")
@@ -175,9 +168,14 @@ async def call_llm_tool(
     if timeout is not None:
         message["_wait_timeout"] = timeout
     try:
-        reply = await client.send_websocket_message(message)
+        answer = await client.run_ws_command(message)
     except HomeAssistantCommandNotSent:
         raise
+    except HomeAssistantCommandError as refusal:
+        if is_unknown_command(refusal):
+            invalidate_caps(client)
+        component_failed(_CALL, f"refused: {refusal}", refusal)
+        raise_component_unusable(caps, "an LLM API tool cannot be called")
     except HomeAssistantConnectionError as lost:
         raise_unanswered(
             f"{api}/{tool}",
@@ -189,12 +187,7 @@ async def call_llm_tool(
                 "wait: pass timeout=<seconds>"
             ),
         )
-    if not reply.get("success"):
-        if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
-            invalidate_caps(client)
-        component_failed(_CALL, f"refused: {reply.get('error')}", reply)
-        raise_component_unusable(caps, "an LLM API tool cannot be called")
-    return _answer(reply.get("result"), api, tool, context)
+    return _answer(answer, api, tool, context)
 
 
 def _answer(

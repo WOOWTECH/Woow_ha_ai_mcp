@@ -25,6 +25,7 @@ runtime test rather than relying on memory.
 
 ```bash
 uv sync --group dev
+uv run playwright install chromium  # Browser for the viewport tests, skipped without it
 cp .env.example .env
 uv run ha-mcp-web
 ```
@@ -218,7 +219,7 @@ a group has a new copy, so it cannot accept one.
 `scripts/native_contract_ratchet.py` (in the commit hook and Fast Checks)
 fails a new or edited handwritten copy of a Home Assistant rule in
 `src/ha_mcp` or the component (#2632). `scripts/native_contract_scan.py` finds
-four kinds:
+five kinds:
 
 - `core-value`: a value from one of Core's vocabularies, read from the
   installed Core, compared with the key it is kept under; a Core key such as
@@ -230,6 +231,13 @@ four kinds:
 - `refusal`: an error the server raises itself for input it judges invalid
   (`create_validation_error`, or an input code such as `VALIDATION_*` or
   `ENTITY_INVALID_ID`).
+- `judged-read`: an `if` that compares the input with something the function
+  read from an `await` and then refuses it, itself or through a function of the
+  same file; `ENTITY_NOT_FOUND` and `RESOURCE_NOT_FOUND` count here too. An
+  awaited plain function counts as a read only when an argument's name contains
+  `client` or ends in `hass`. The list may be Home Assistant's, but the verdict is the server's; what Home Assistant judges itself is sent and
+  its answer passed on. It is a separate finding from the refusal, so its
+  exception says why Home Assistant cannot give the verdict.
 - `result-prose`: text written into a result's `error`, `warning(s)`,
   `hint(s)`, `message` or `note(s)`, or as the message of an error the server
   builds. A hint or pointer beside Core's own answer is fine; prose is a copy
@@ -267,6 +275,19 @@ baselines and is never edited by hand. When a pull request changes the scan
 or the Core version (`uv.lock`) and so matches code already on `master`, it
 runs `python scripts/native_contract_ratchet.py --rebaseline`; `--base`
 accepts only those added entries.
+
+`scripts/native_command_coverage.py` reports the opposite gap: what Home
+Assistant offers and no dedicated tool sends (#2632). It reads Core's WebSocket
+commands from the installed Core, the installed frontend's calls from its
+build and Supervisor's routes from its published source, and follows the
+commands and Supervisor requests in the tools' source through constants,
+f-strings and callers. Commands named by a tool's caller (`ha_call_service` with
+`ws_command`, Code Mode, the integration command bridge) do not count.
+`tests/src/unit/native_command_gaps.yml` lists the rest: `omitted` groups are
+left out on purpose, each with a one-line reason; `open` groups are capabilities
+no tool offers, and that list only shrinks. `native-command-coverage.yml` writes
+the report to its job summary every week and fails on no gap; it is not a
+pull-request check. A tool that covers a listed command removes its entry.
 
 `BLE001` (a handler that catches `Exception` without re-raising it or logging
 its traceback) is enabled. Each handler that existed before carries
@@ -337,7 +358,7 @@ src/ha_mcp/
 │   ├── registry.py              Lazy tool discovery
 │   ├── tools_*.py               Domain tool modules
 │   ├── smart_search/            Search service layer
-│   ├── device_control.py        Verified device control
+│   ├── service_calls.py         Service calls through Core's own tool
 │   ├── ws_waiters.py            WebSocket-event-driven wait helpers
 │   ├── config_write_helpers.py  Helpers shared by the config set tools
 │   ├── diagnostics_helpers.py   Integration diagnostics fetch and pagination
@@ -353,8 +374,7 @@ src/ha_mcp/
 Use the live tree for filenames and counts; this map describes responsibilities,
 not an exhaustive inventory.
 Concrete owners worth preserving in the map are
-`client/websocket_listener.py`, `tools/best_practice_checker.py`,
-`utils/fuzzy_search.py`, `utils/operation_manager.py`,
+`tools/best_practice_checker.py`, `utils/fuzzy_search.py`,
 `utils/skill_loader.py`, `utils/python_sandbox.py`, and
 `utils/kill_signal_diagnostics.py`.
 `utils/config_hash.py` is the shared optimistic-locking implementation for
@@ -368,8 +388,8 @@ Key patterns:
   functions; adding a module needs no manual central registration.
 - Server, client, and tools initialize lazily.
 - Shared business logic belongs in service modules such as `smart_search/`
-  and `device_control.py`, not duplicated across tool wrappers.
-- State-changing device operations verify the result through WebSocket state.
+  and `service_calls.py`, not duplicated across tool wrappers.
+- State-changing service calls report the states Home Assistant wrote for them.
 - Tools wait for logical completion when a completion signal exists.
 
 The canonical MCP coding rules are in

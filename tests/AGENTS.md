@@ -3,7 +3,7 @@
 ## Custom Component (ha_mcp_tools)
 
 - Component is installed into the Docker container by `_install_custom_component` in `src/e2e/_conftest_seed.py`
-- HA's `call_service(return_response=True)` wraps results in `{"changed_states": [], "service_response": {...}}`. Most tools unwrap it with `unwrap_service_response()` (`src/ha_mcp/tools/util_helpers.py`); `ha_call_service` instead *splits* it, projecting `changed_states` into `result` and surfacing `service_response` once at the top level (issue #2085)
+- HA's `call_service(return_response=True)` wraps results in `{"changed_states": [], "service_response": {...}}`. Most tools unwrap it with `unwrap_service_response()` (`src/ha_mcp/tools/util_helpers.py`); without the component, `ha_call_service` instead *splits* it, projecting `changed_states` into `result` and surfacing `service_response` once at the top level (issue #2085)
 - `hass.async_add_executor_job` only passes positional args — use `lambda:` wrappers for calls needing kwargs (e.g., `mkdir(parents=True, exist_ok=True)`)
 - HA Docker image uses `annotatedyaml` (PyYAML wrapper), NOT `ruamel.yaml` — `ha_mcp_tools` ships ruamel in its bundle (its manifest declares no requirements)
 - Feature flags (`ENABLE_YAML_CONFIG_EDITING`, `HAMCP_ENABLE_FILESYSTEM_TOOLS`) are set in `ha_container_with_fresh_config` fixture
@@ -336,8 +336,7 @@ use instead; the rule file shows what it matches and leaves alone:
 - `no-typed-core-codes`: a Core error code, translation key or translation
   domain typed into the code that maps or expects one (`core_error_code`,
   `ha_error_code_field`, `expected_error_codes=`, a
-  `HomeAssistantCommandError` the test builds, a reply dict handed to
-  `ws_failure_code` or `raise_core_refusal`); pass what Core answered in the
+  `HomeAssistantCommandError` the test builds); pass what Core answered in the
   test, or Core's constant where one is expected.
 
 `tests/core_stand_in_guard.py` also checks `sys.modules` after every test body
@@ -571,7 +570,7 @@ tests against them.
 - Tests expecting tool **success**: use `mcp.call_tool_success()` inside `MCPAssertions` context
 - Tests expecting tool **failure**: use `mcp.call_tool_failure()` inside `MCPAssertions`
   context. It rejects any result `assert_mcp_success()` would accept — including the
-  tools that succeed with no `success` key (`pending_restart`, bulk-operation payloads)
+  tools that succeed with no `success` key (such as `pending_restart`)
   — so it genuinely proves the call failed. Prefer also passing `expected_error` to pin
   *which* failure; about half the current call sites omit it and assert on the returned
   dict themselves instead, which is equally fine.
@@ -606,7 +605,7 @@ await mcp.call_tool("ha_config_get_script", {"script_id": "nonexistent"})
 ```
 
 **Automation configs come back as Core stores them:** the automation tools send the config to Core as written and `ha_config_get_automation` returns Core's stored body verbatim, so `python_transform` operates on that body. Core itself renames the singular root keys `trigger`/`condition`/`action` to the plural forms and `service` to `action` while validating a write (Core's backward-compat validators: `cv.renamed` for the root keys, the service schema's own rename for `service`; both rename in place and the config view stores that dict), and refuses a config holding both forms of one key; a trigger's `platform` key is kept. So a config written with singular keys reads back plural, and `test_data_factory.automation_config`'s singular `trigger`/`action` defaults must be overridden with the same singular keys, never the plural ones.
-An automation or script Core has loaded but its config API answers "Resource not found" for (defined in YAML or a package) is read from Core's loaded definition on get (`source.kind` is `yaml`) and is CONFIG_NOT_FOUND on set and remove. The component's lookup reports `loaded`; while Core has not loaded the automation, `references` is None and the get tool warns. The reference validator reads Core's verdict from the component's `config_references`; without the component it reports `validation.references_unchecked`.
+An automation or script Core has loaded but its config API answers "Resource not found" for (defined in YAML or a package) is read from Core's loaded definition on get (`source.kind` is `yaml`) and is CONFIG_NOT_FOUND on set and remove. The component's lookup reports `loaded`; while Core has not loaded the automation, `references` holds at most the blueprint it names and the get tool warns. The reference validator reads Core's verdict from the component's `config_references`; without the component it reports `validation.references_unchecked`.
 
 **Poll after creating entities.** After creating an entity (automation, script, helper, etc.), HA needs time to register it. Never search/query immediately — use polling helpers from `tests/src/e2e/utilities/wait_helpers.py`:
 ```python
@@ -662,6 +661,8 @@ Each pytest worker sends all its runs to one long-lived node process, and every 
 Astro `<script>` blocks without `define:vars` / `is:inline` are TypeScript by default — pass `language="ts"` to `run_script`. A page whose `<script>` imports modules (the setup wizard) is bundled first with `bundle_inline_script`, which resolves the imports from the page's directory and returns plain JS; `module_exports` reads a module's exported data (the wizard's `data.ts`) so tests use production data instead of a copy.
 
 CI installs Node + jsdom in the `unit-tests` job. Local devs without `tests/js/node_modules/` get clean skips. Each harness run has a 15s node timeout; set `HA_MCP_JS_HARNESS_TIMEOUT=<seconds>` to raise it on slower hardware.
+
+JSDOM computes no layout. A test about widths or overflow drives Chromium through Playwright, as `TestNarrowLayout` in `tests/src/unit/test_settings_ui_page.py` does. CI installs the browser in both unit test jobs and fails without it; locally the tests skip with the install command.
 
 **Transient UI + the fake clock:** timed UI (e.g. the save toast, ~4s auto-dismiss) is gone from `result.dom` by capture time because the virtual clock fast-forwards. Stamp state into a `data-` attribute *inside* `invoke` to read it live. Avoid substring false-positives too — `"ha-toast" in result.dom` matches the always-present `#ha-toast-region`; assert the specific variant class.
 

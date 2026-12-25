@@ -57,9 +57,8 @@ from ha_mcp.utils.registry_update_lock import (
     registry_update_locks,
 )
 
-# Every module that resolves ``registry_update_lock`` by name when it locks:
-# ``registry_update_locks`` (entity tools) resolves it in its own module, and
-# ``backup_entity_ids`` through ``backup_manager``.
+# Every module that locks one of these registries through a name it imported:
+# ``registry_update_locks`` (entity tools) resolves it in its own module.
 _LOCK_SITES = (
     "ha_mcp.tools.tools_labels",
     "ha_mcp.tools.tools_areas",
@@ -67,7 +66,9 @@ _LOCK_SITES = (
     "ha_mcp.tools.config_helpers.registry",
     "ha_mcp.tools.config_helpers.create",
     "ha_mcp.tools.config_helpers.update",
-    "ha_mcp.backup_manager",
+    "ha_mcp.backup_entity_ids",
+    "ha_mcp.backup_registry_items",
+    "ha_mcp.backup_tags",
 )
 # Bounds a wait that only runs out when the protection is gone.
 _WAIT_S = 5
@@ -376,7 +377,7 @@ async def test_area_label_add_that_gets_no_answer_frees_the_area(
     locks = _LockWaits(monkeypatch, "area", target_area)
     no_answer = patch.object(
         client,
-        "send_websocket_message",
+        "run_ws_command",
         side_effect=HomeAssistantConnectionError("Home Assistant did not answer"),
     )
     pending = await _after_lock_wait(

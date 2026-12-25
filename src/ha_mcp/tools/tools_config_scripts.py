@@ -16,8 +16,6 @@ from ha_mcp._vendor.fastmcp.tools import tool
 
 from ..client.rest_client import (
     HomeAssistantAPIError,
-    HomeAssistantAuthError,
-    HomeAssistantConnectionError,
 )
 from ..errors import ErrorCode, create_error_response
 from ..strict_bps import BestPracticeKeyParam
@@ -156,7 +154,7 @@ class ConfigScriptTools:
 
         The returned `config_hash` stays the same across consecutive reads of an unchanged config.
 
-        `entity` is the script's entity registry row, `validation` holds Home Assistant's status and error when the script failed to load (None when it loaded), and `references` lists the entities, devices, areas, floors, labels and blueprint it uses. `references` is None without the ha_mcp_tools component's lookup, while Home Assistant has not loaded the script (its entity is disabled or it failed to load), and before Home Assistant registers an entity for a new script (`entity` is None then); `warnings` says which.
+        `entity` is the script's entity registry row, `validation` holds Home Assistant's status and error when the script failed to load (None when it loaded), and `references` lists the entities, devices, areas, floors, labels and blueprint it uses. `references` is None without the ha_mcp_tools component's lookup, while Home Assistant has not loaded the script (its entity is disabled or it failed to load), and before Home Assistant registers an entity for a new script (`entity` is None then). A script on a blueprint that is not loaded has `references` with only the blueprint. `warnings` says which.
 
         The returned `script_id` is the canonical bare storage key resolved by the REST client (matching what `ha_config_set_script` / `ha_config_remove_script` expect), falling back to the input identifier on the rare path where the REST envelope omits it. A bare id names the script stored under that key first; `script.<x>` names that entity's script, or the script stored under key `<x>` when no entity has that id.
 
@@ -614,11 +612,11 @@ class ConfigScriptTools:
         - Take control: ha_config_set_script(script_id="notification_script", take_control_of_blueprint=True)
 
         TAKE CONTROL is one-way: later blueprint edits stop reaching the script;
-        to change an input value, update 'use_blueprint.input' instead. It does
-        NOT free the blueprint — Home Assistant keeps counting the converted
-        script as a user, so deleting that blueprint stays refused until the
-        script is removed. To preview the rendering without writing anything,
-        use ha_manage_blueprints(action="substitute", domain="script", path=..., input=...).
+        to change an input value, update 'use_blueprint.input' instead. Home
+        Assistant can still count the script as a user of the blueprint, and
+        refuse to delete that one, while its config runs exactly as the
+        blueprint's did: until it is edited or removed or Home Assistant restarts.
+        To preview the rendering without writing, use ha_manage_blueprints(action="substitute", domain="script", path=..., input=...).
         """
         bp_warnings: BestPracticeCheckResult = BestPracticeCheckResult()
         try:
@@ -855,11 +853,7 @@ class ConfigScriptTools:
         service = "turn_on" if run == "start" else "turn_off"
         try:
             await self._client.call_service("script", service, data)
-        except (
-            HomeAssistantAPIError,
-            HomeAssistantAuthError,
-            HomeAssistantConnectionError,
-        ) as exc:
+        except LOOKUP_ERRORS as exc:
             exception_to_structured_error(
                 exc,
                 context={"action": run, "script_id": script_id, "entity_id": entity_id},

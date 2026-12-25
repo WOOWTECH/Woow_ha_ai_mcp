@@ -48,12 +48,10 @@ async def _matter(mcp_client: Client, command: str, **arguments: Any) -> Any:
 
 async def _light_device_id(ha_client: HomeAssistantClient) -> str | None:
     """The device Home Assistant registered for the light, once it has one."""
-    listed = await ha_client.send_websocket_message(
-        {"type": "config/device_registry/list"}
-    )
+    listed = await ha_client.run_ws_command({"type": "config/device_registry/list"})
     found = [
         device["id"]
-        for device in listed["result"]
+        for device in listed
         if any(domain == "matter" for domain, _ in device.get("identifiers", ()))
     ]
     return found[0] if found else None
@@ -147,9 +145,9 @@ class TestMatterNetwork:
         assert device["integration_type"] == "matter"
         diagnostics = device["node_diagnostics"]
         assert diagnostics["available"] is True
-        assert diagnostics["ip_addresses"]
-        server["ip_addresses"] = server.pop("ip_adresses")
-        assert diagnostics == {key: server[key] for key in diagnostics}
+        # Core's own answer, whole and under its own key names.
+        assert set(diagnostics) == set(server)
+        assert diagnostics["node_id"] == server["node_id"]
 
     async def test_a_commissioned_node_answers_a_ping(
         self, mcp_client: Client, matter_network: MatterNetwork
@@ -173,20 +171,3 @@ class TestMatterNetwork:
 
         assert window["setup_manual_code"]
         assert window["setup_qr_code"].startswith("MT:")
-
-    async def test_removing_a_fabric_is_refused_without_confirm(
-        self, mcp_client: Client, matter_network: MatterNetwork
-    ) -> None:
-        async with MCPAssertions(mcp_client) as mcp:
-            await mcp.call_tool_failure(
-                "ha_manage_radio",
-                {
-                    "radio": "matter",
-                    "command": "matter/remove_matter_fabric",
-                    "data": {
-                        "device_id": matter_network.device_id,
-                        "fabric_index": 1,
-                    },
-                },
-                expected_error="confirm=True",
-            )

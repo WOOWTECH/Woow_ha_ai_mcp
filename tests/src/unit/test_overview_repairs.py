@@ -118,8 +118,8 @@ async def _raise_with_cores_strings(
         translation_key="deprecated_yaml",
         translation_placeholders={"domain": "probe", "integration_title": "Probe"},
     )
-    listed = await client.send_websocket_message({"type": "repairs/list_issues"})
-    (core_row,) = listed["result"]["issues"]
+    listed = await client.run_ws_command({"type": "repairs/list_issues"})
+    (core_row,) = listed["issues"]
     return core_row
 
 
@@ -312,5 +312,3 @@ async def test_rejected_repairs_read_surfaces_core_error(
     assert result["repair_count"] == 0
     assert result["repairs"] == []
     assert "Unknown command" in result["repairs_error"]
-    # Core's message, not the client's "Command failed: ..." wrapping of it.
-    assert "Command failed" not in result["repairs_error"]

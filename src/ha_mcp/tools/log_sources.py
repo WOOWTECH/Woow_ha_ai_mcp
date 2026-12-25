@@ -20,12 +20,14 @@ from ..client.error_log_journald import log_lines
 from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
+    HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
 from ..errors import ErrorCode, create_error_response
 from .component_advice import component_unusable_warning, raise_component_unusable
 from .component_api import ask_component, get_component_caps
 from .core_log_reader import CoreLogWindow, core_log_window
+from .core_refusals import raise_core_refusal
 from .error_log_parsing import (
     _DEFAULT_TOP_N,
     _EMPTY_FETCH_WARNING,
@@ -214,6 +216,23 @@ def _cap_system_log_messages(entries: list[Any]) -> int:
     return capped
 
 
+def _source_file(entry: dict[str, Any]) -> str:
+    """The file that logged a ``system_log`` entry, which Core's own log tool
+    searches beside the logger name."""
+    source = entry.get("source")
+    return str(source[0]) if isinstance(source, (list, tuple)) and source else ""
+
+
+def _attribution_warning(reply: dict[str, Any]) -> str | None:
+    """Why the component could not apply the frontend's own attribution, if so."""
+    if not (reason := reply.get("unattributed_reason")):
+        return None
+    return (
+        "Integrations were read from logger names only, so an entry logged from an "
+        f"integration's file under another logger is not listed under it: {reason}."
+    )
+
+
 def _integration_counts(entries: list[Any]) -> dict[str, dict[str, int]]:
     counts: dict[str, dict[str, int]] = {}
     for entry in entries:
@@ -235,7 +254,8 @@ class CoreLogSourcesMixin:
 
     async def _system_entries(
         self, integration: str | None
-    ) -> tuple[list[Any], str | None]:
+    ) -> tuple[list[Any], str | None, bool]:
+        """The entries, a warning about them, and whether they are attributed."""
         params = {"integration": integration} if integration else {}
         reply = await ask_component(self._client, "system_log_entries", **params)
         if reply is not None:
@@ -243,27 +263,25 @@ class CoreLogSourcesMixin:
                 raise_tool_error(
                     create_error_response(ErrorCode.RESOURCE_NOT_FOUND, reply["error"])
                 )
-            return reply["entries"], None
+            return reply["entries"], _attribution_warning(reply), True
         caps = await get_component_caps(self._client)
         without = "system log integration attribution is unavailable"
         if integration:
             raise_component_unusable(caps, without)
         warning = component_unusable_warning(caps, without)
-        return await self._core_system_entries(warning), warning
+        return await self._core_system_entries(warning), warning, False
 
     @no_component_only
     async def _core_system_entries(self, warning: str) -> list[Any]:
         """Core's ``system_log/list``, without integration attribution."""
-        result = await self._client.send_websocket_message({"type": "system_log/list"})
-        if not result.get("success"):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    result.get("error", "Failed to retrieve system log"),
-                    suggestions=[warning],
-                )
+        try:
+            entries: list[Any] = await self._client.run_ws_command(
+                {"type": "system_log/list"}
             )
-        entries: list[Any] = result["result"]
+        except HomeAssistantCommandError as refusal:
+            raise_core_refusal(
+                "Failed to retrieve system log", refusal, suggestions=[warning]
+            )
         return entries
 
     @staticmethod
@@ -298,7 +316,7 @@ class CoreLogSourcesMixin:
         effective_limit = _coerce_limit(limit)
 
         try:
-            entries, warning = await self._system_entries(integration)
+            entries, warning, attributed = await self._system_entries(integration)
 
             filters_applied: dict[str, str] = {}
             if integration:
@@ -328,6 +346,7 @@ class CoreLogSourcesMixin:
                         search_lower in str(e.get("message", "")).lower()
                         or search_lower in str(e.get("name", "")).lower()
                         or search_lower in str(e.get("exception", "")).lower()
+                        or search_lower in _source_file(e).lower()
                     )
                 ]
                 filters_applied["search"] = search
@@ -344,7 +363,7 @@ class CoreLogSourcesMixin:
             )
 
             total_entries = len(entries)
-            counts = _integration_counts(entries) if not warning else {}
+            counts = _integration_counts(entries) if attributed else {}
             entries = entries[:effective_limit]
             truncated_messages = _cap_system_log_messages(entries) if compact else 0
 
@@ -361,7 +380,7 @@ class CoreLogSourcesMixin:
                 data["filters_applied"] = filters_applied
             if warning:
                 data["warnings"] = [warning]
-            else:
+            if attributed:
                 data["integration_counts"] = counts
             if truncated_messages:
                 data["truncated_messages"] = truncated_messages
@@ -845,25 +864,19 @@ class CoreLogSourcesMixin:
         effective_limit = _coerce_limit(limit)
 
         try:
-            result = await self._client.send_websocket_message(
-                {"type": "logger/log_info"}
-            )
-
-            if not result.get("success"):
-                raise_tool_error(
-                    create_error_response(
-                        ErrorCode.SERVICE_CALL_FAILED,
-                        result.get("error", "Failed to retrieve logger info"),
-                        suggestions=[
-                            "Verify the 'logger' integration is enabled in Home Assistant",
-                            "Check Home Assistant WebSocket connection",
-                        ],
-                    )
+            try:
+                raw_entries = await self._client.run_ws_command(
+                    {"type": "logger/log_info"}
                 )
-
-            raw_entries = result.get("result", [])
-            if not isinstance(raw_entries, list):
-                raw_entries = []
+            except HomeAssistantCommandError as refusal:
+                raise_core_refusal(
+                    "Failed to retrieve logger info",
+                    refusal,
+                    suggestions=[
+                        "Verify the 'logger' integration is enabled in Home Assistant",
+                        "Check Home Assistant WebSocket connection",
+                    ],
+                )
 
             loggers: list[dict[str, Any]] = []
             for entry in raw_entries:

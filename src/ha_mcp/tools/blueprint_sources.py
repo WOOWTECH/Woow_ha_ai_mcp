@@ -38,6 +38,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import yaml  # type: ignore[import-untyped]
 
+from ..backup_files import fetch_file
 from ..client.rest_client import (
     HomeAssistantCommandError,
     HomeAssistantCommandTimeout,
@@ -249,10 +250,8 @@ async def _via_tools_entry(client: Any, domain: str, path: str) -> str | None:
     at all. None of those is a fault of the blueprint being asked for, so the
     catch is deliberately broad and only ever costs one debug line.
     """
-    from ..backup_manager import _fetch_file
-
     try:
-        content = await _fetch_file(client, f"blueprints/{domain}/{path}")
+        content = await fetch_file(client, f"blueprints/{domain}/{path}")
     except Exception as exc:  # noqa: BLE001
         logger.debug(
             "File & YAML Tools read of blueprint %r unavailable (%r)", path, exc
@@ -292,7 +291,7 @@ async def _via_source_url(
     back the wrong content.
     """
     try:
-        imported = await client.send_websocket_message(
+        result = await client.run_ws_command(
             {"type": "blueprint/import", "url": source_url}
         )
     except Exception as exc:  # noqa: BLE001
@@ -303,9 +302,7 @@ async def _via_source_url(
             exc,
         )
         return None
-    if not isinstance(imported, dict) or not imported.get("success"):
-        return None
-    result = imported.get("result") or {}
+
     # The filename says nothing about the domain, and blueprint paths are
     # scoped by it: an author who replaces an automation blueprint with a
     # script one at the same URL and filename would otherwise be served back

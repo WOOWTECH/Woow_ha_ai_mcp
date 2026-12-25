@@ -586,11 +586,6 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/log_time_window.py
   rule: result-prose
-  symbol: _log_time_window
-  expr: '{''error'': ''Use ordered ISO timestamps with UTC offsets.''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: custom_components/ha_mcp_tools/log_time_window.py
-  rule: result-prose
   symbol: _source
   expr: '{''error'': ''This installation has no Supervisor journal.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -704,11 +699,6 @@ exceptions:
   symbol: _row
   expr: platform == 'hassio'
   reason: Names the Supervisor integration whose own entity classes are read next for the update kind.
-- path: custom_components/ha_mcp_tools/websocket_api/call_service.py
-  rule: string-list
-  symbol: <module>
-  expr: _RESPONSE_REJECTED = ('homeassistant', 'service_reponse_invalid')
-  reason: 'Core''s own error code (translation domain and key) for a rejected service response: routing on the code.'
 - path: custom_components/ha_mcp_tools/websocket_api/constants.py
   rule: string-list
   symbol: <module>
@@ -801,11 +791,6 @@ exceptions:
   reason: HA-MCP's own backup kinds, not selector names.
 - path: src/ha_mcp/backup_registry_items.py
   rule: core-value
-  symbol: <module>
-  expr: '{''device'', ''entity''}'
-  reason: HA-MCP's own backup kinds, not selector names.
-- path: src/ha_mcp/backup_registry_items.py
-  rule: core-value
   symbol: _legacy_stamps
   expr: frozenset({'created_at', 'modified_at'})
   reason: 'Read only by the frozen no-component registry restore (_legacy_stamps, no_component_only), when the component''s registry_fields gives no answer: Core serves no list of its stamped registry fields without the component; the component path reads registry_fields.'
@@ -824,11 +809,6 @@ exceptions:
   symbol: <module>
   expr: _SUBSCRIPTION_GONE_CODES = frozenset({'not_found'})
   reason: 'Core''s own error code: routing on the code.'
-- path: src/ha_mcp/client/ws_command.py
-  rule: result-prose
-  symbol: render_verdict
-  expr: '{''error'': ''Event timeout - template result not received''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/redaction_configs.py
   rule: core-value
   symbol: <module>
@@ -864,11 +844,6 @@ exceptions:
   symbol: ask_app_ingress
   expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'Home Assistant reports no Supervisor, so it has no ingress.', context=context)
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/addon_ingress_bridge.py
-  rule: result-prose
-  symbol: ask_app_ingress
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"The ha_mcp_tools component refused the request to {name!r}: {reply.get(''error'')}", context=context)'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/addon_ingress_bridge.py
   rule: result-prose
   symbol: ask_app_ingress
@@ -953,7 +928,7 @@ exceptions:
   rule: refusal
   symbol: _raise_supervisor_api_failure
   expr: create_error_response(ErrorCode.VALIDATION_FAILED, error_text)
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/app_supervisor_calls.py
   rule: refusal
   symbol: _validate_supervisor_slug
@@ -969,11 +944,6 @@ exceptions:
   symbol: _raise_supervisor_api_failure
   expr: 'create_error_response(ErrorCode.AUTH_INVALID_TOKEN, f"{error_text}. Supervisor rejected the app''s managed token.", context={''endpoint'': endpoint, ''status_code'': 401}, suggestions=[''Restart the ha-mcp app to obtain a fresh Supervisor-managed token'', ''Check Supervisor logs for token validation failures''])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/app_supervisor_calls.py
-  rule: result-prose
-  symbol: _supervisor_rest_failure
-  expr: 'result[''error''] = f''Command failed: {error_text}'''
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/area_messages.py
   rule: refusal
   symbol: validate_cross_kind_params
@@ -1033,12 +1003,12 @@ exceptions:
   rule: refusal
   symbol: raise_core_rejection
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, f''Home Assistant rejected the {domain}: {core_text}'', suggestions=suggestions, context=error_context)'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/automation_errors.py
   rule: refusal
   symbol: raise_if_core_rejected
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, f"Home Assistant rejected the {domain}''s id: {core_text}", suggestions=suggestions, context={**context, ''failed_section'': ''id''})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/automation_errors.py
   rule: result-prose
   symbol: raise_core_rejection
@@ -1053,11 +1023,6 @@ exceptions:
   rule: result-prose
   symbol: repair_validation
   expr: 'warnings.append(f''validation status unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/automation_registry_details.py
-  rule: result-prose
-  symbol: repair_validation
-  expr: 'warnings.append(f''validation status unavailable: {reason}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/automation_runtime.py
   rule: refusal
@@ -1171,13 +1136,18 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/backup_access.py
   rule: refusal
+  symbol: refuse_retention_change
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "Backup retention is not changed while ''Allow snapshot deletion'' (enable_snapshot_delete) is off: Home Assistant deletes the backups a lower retention no longer keeps. A person turns it on in the Backups tab of the web settings UI, the app (add-on) configuration or the ENABLE_SNAPSHOT_DELETE environment variable; tools cannot.", suggestions=[''Leave retention and add_on_backup_retain_copies out to change the other settings''])'
+  reason: 'HA-MCP setting gate: the feature is off in HA-MCP''s own settings.'
+- path: src/ha_mcp/tools/backup_access.py
+  rule: refusal
   symbol: require_backup_param
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''{param_name!r} is required for scope={scope!r}, action={action!r}'', context={''scope'': scope, ''action'': action, ''missing_param'': param_name})'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/backup_access.py
   rule: result-prose
   symbol: _enforce_backup_controls
-  expr: 'create_error_response(ErrorCode.READ_ONLY_MODE, ''Backup Read Only is enabled (backup_read_only=true). Explicit backup creation, restore, and deletion are blocked in the edits and snapshot scopes, as are a settings import and changing the backup-before-update settings. Automatic pre-edit capture still follows enable_auto_backup.'', context={''scope'': scope, ''action'': action, ''backup_read_only'': True}, suggestions=[''Use edits.list, edits.view, edits.diff, or snapshot.list when snapshot actions are enabled.'', ''A human can change Backup Read Only in the Backups tab, app configuration, or BACKUP_READ_ONLY environment variable. Developer tools cannot change this control.''])'
+  expr: 'create_error_response(ErrorCode.READ_ONLY_MODE, "Backup Read Only is enabled (backup_read_only=true). Explicit backup creation, restore, and deletion are blocked in the edits and snapshot scopes, as are a settings import and changing Home Assistant''s backup settings. Automatic pre-edit capture still follows enable_auto_backup.", context={''scope'': scope, ''action'': action, ''backup_read_only'': True}, suggestions=[''Use edits.list, edits.view, edits.diff, or snapshot.list when snapshot actions are enabled.'', ''A human can change Backup Read Only in the Backups tab, app configuration, or BACKUP_READ_ONLY environment variable. Developer tools cannot change this control.''])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/backup_on_demand.py
   rule: core-value
@@ -1251,11 +1221,6 @@ exceptions:
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/backup_snapshot.py
   rule: result-prose
-  symbol: _require_idle
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Home Assistant's backup manager is busy ({last.get('manager_state')}); wait for it to finish", context=context)
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/backup_snapshot.py
-  rule: result-prose
   symbol: _require_password
   expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'No default backup password configured in Home Assistant', suggestions=['Configure automatic backups in Home Assistant settings to set a default password'])
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -1301,27 +1266,12 @@ exceptions:
   reason: Supervisor would report a restore of missing apps or folders as a success; refused so it does not pass silently.
 - path: src/ha_mcp/tools/backup_snapshot_restore.py
   rule: result-prose
-  symbol: _safety_backup
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''The safety backup is missing apps (add-ons) or folders the restore would overwrite; the restore was not started'', context={''safety_backup_id'': safety[''backup_id''], ''warnings'': warnings})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/backup_snapshot_restore.py
-  rule: result-prose
   symbol: restore_backup
   expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f"Backup ''{backup_id}'' not found", context={''agent_errors'': details[''result''].get(''agent_errors'') or {}}, suggestions=["List snapshots with ha_manage_backup(scope=''snapshot'', action=''list'') before retrying"])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/backup_update_settings.py
-  rule: refusal
-  symbol: configure_update_backup_settings
-  expr: 'create_error_response(ErrorCode.VALIDATION_MISSING_PARAMETER, "scope=''snapshot'', action=''configure'' requires update_backup_settings with at least one setting", context={''missing_param'': ''update_backup_settings''})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/backup_update_settings.py
   rule: result-prose
-  symbol: _raise_refusal
-  expr: 'create_error_response(ErrorCode.AUTH_INSUFFICIENT_PERMISSIONS, f"Home Assistant refused the backup-before-update settings ({core_error_message(reply.get(''error'', ''''))}): {_WHO_MAY}.", context={''ha_error_code'': code}, suggestions=["Change them in Home Assistant''s Backups settings, or through ha-mcp running as the embedded server or standalone with an administrator''s token"])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/backup_update_settings.py
-  rule: result-prose
-  symbol: configure_update_backup_settings
+  symbol: send_settings
   expr: create_error_response(ErrorCode.CONNECTION_FAILED, f'Home Assistant did not answer the settings change ({err}); it may have been applied', suggestions=["Read the settings with ha_manage_backup(scope='snapshot', action='list') before retrying"])
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/best_practice_checker.py
@@ -1357,7 +1307,7 @@ exceptions:
 - path: src/ha_mcp/tools/blueprint_substitute.py
   rule: refusal
   symbol: validate_write_modes
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''take_control_of_blueprint replaces the {domain} with its own rendered config, so it cannot be combined with config or python_transform.'', suggestions=[''Take control first, then edit the standalone config in a second call'', f''Preview the rendering with ha_manage_blueprints(action="substitute", domain="{domain}") if you only want to see it''], context={''action'': ''take_control'', id_param: id_value})'
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''take_control_of_blueprint replaces the {domain} with its own rendered config, so it cannot be combined with config or python_transform.'', suggestions=[''Take control first, then edit the standalone config in a second call'', f''Preview the rendering with ha_manage_blueprints(action="substitute", domain="{domain}", path=..., input=...) if you only want to see it''], context={''action'': ''take_control'', id_param: id_value})'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/blueprint_substitute.py
   rule: result-prose
@@ -1373,7 +1323,7 @@ exceptions:
   rule: refusal
   symbol: _raise_incompatible
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, ''Blueprint failed validation: '' + ''; ''.join((str(e) for e in errors)), context={**context, ''validation_errors'': errors}, suggestions=[''The blueprint is not compatible with this Home Assistant installation'', "Update Home Assistant to satisfy the blueprint''s minimum version requirement"])'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/blueprint_write.py
   rule: result-prose
   symbol: _assert_importable
@@ -1414,11 +1364,6 @@ exceptions:
   symbol: _report_route_note
   expr: notes.append(f'\n> {warning}\n')
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/bulk_selector.py
-  rule: result-prose
-  symbol: resolve_bulk_selector
-  expr: warnings.append(f"{hidden_count} matching entit{('y was' if hidden_count == 1 else 'ies were')} hidden by the entity visibility filter and excluded from this result.")
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/component_api.py
   rule: core-value
   symbol: _entry_error
@@ -1438,7 +1383,7 @@ exceptions:
   rule: refusal
   symbol: core_tool_answer
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, str(error.get(''error_text'') or error.get(''error'')), context={''core_error'': error})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/component_automation.py
   rule: core-value
   symbol: automation_describe
@@ -1470,11 +1415,6 @@ exceptions:
   expr: 'response[''message''] = f"Successfully deleted {response[''helper_type'']}: {response[''target'']}."'
   reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/component_helper_collections.py
-  rule: result-prose
-  symbol: stored_helper_target
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Failed to fetch {helper_type} config list: {listed.get(''error'', ''Unknown error'')}", context={''helper_type'': helper_type, ''target'': target})'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/component_helper_collections.py
   rule: string-list
   symbol: <module>
   expr: _OWN_TOOLS = frozenset({'zone'})
@@ -1501,11 +1441,6 @@ exceptions:
   reason: 'HA-MCP safeguard: placeholders from a redacted read never overwrite real values.'
 - path: src/ha_mcp/tools/config_entry_flow.py
   rule: refusal
-  symbol: config_entry_of_domain
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"entry_id ''{entry_id}'' belongs to domain ''{actual_domain}'', not ''{expected_domain}''", suggestions=[f"Use ha_get_integration(domain=''{expected_domain}'') to find valid entry IDs"], context={''entry_id'': entry_id, ''expected'': expected_domain, ''actual'': actual_domain})'
-  reason: 'HA-MCP config-id guard (native-core-contracts.md): a write never lands on another item than the one named.'
-- path: src/ha_mcp/tools/config_entry_flow.py
-  rule: refusal
   symbol: refuse_component_entry
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"Cannot {action} ha-mcp''s own ''{COMPONENT_DOMAIN}'' integration with this tool: its config entries are the server''s own and are not managed through the generic integration tools.", suggestions=list(COMPONENT_ENTRY_SUGGESTIONS), context={''entry_id'': entry_id, ''domain'': domain})'
   reason: Protects HA-MCP's own integration and app from being changed through themselves.
@@ -1523,7 +1458,7 @@ exceptions:
   rule: refusal
   symbol: raise_rejected_answer
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''Home Assistant rejected the answer'', suggestions=[FLOW_STILL_OPEN], context={''flow_id'': flow_id, ''errors'': step.get(''errors''), ''step'': redacted_step(step)})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/config_entry_flow_errors.py
   rule: refusal
   symbol: reject_reconfigure_conflicts
@@ -1596,11 +1531,6 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/config_flows_in_progress.py
   rule: result-prose
-  symbol: read_flows_in_progress
-  expr: 'warnings.append(f''config flows in progress unread: config_entries/flow/progress failed: {failure}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_flows_in_progress.py
-  rule: result-prose
   symbol: ignore_flow
   expr: 'response[''warnings''] = [f''Flow {flow_id!r} was ignored, but the entries of {domain!r} were not read back: {unread}'']'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
@@ -1609,16 +1539,6 @@ exceptions:
   symbol: _reject
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message, context=_simple_helper_error_context(helper_type, **context))
   reason: 'The tool''s own parameter interface: config''s type, the request-addressing keys kept out of the item (protected command envelope), and name or icon given twice; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/config_helpers/create.py
-  rule: result-prose
-  symbol: _apply_create_entity_registry
-  expr: 'warnings.append(f''Helper created but entity registry update failed: {_ws_error_msg(update_result)}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/create.py
-  rule: result-prose
-  symbol: _execute_create_simple_helper
-  expr: 'create_error_response(ws_failure_code(result), f"Failed to create helper: {result.get(''error'', ''Unknown error'')}", context=_simple_helper_error_context(helper_type, name=name))'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/config_helpers/create.py
   rule: result-prose
   symbol: _execute_create_simple_helper
@@ -1742,21 +1662,6 @@ exceptions:
 - path: src/ha_mcp/tools/config_helpers/registry.py
   rule: result-prose
   symbol: _get_entities_for_config_entry
-  expr: 'warnings.append(f''entity_registry/list failed for config_entry_id={entry_id}: {_ws_error_msg(result)}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _get_entities_for_config_entry
-  expr: 'warnings.append(f''entity_registry/list failed for config_entry_id={entry_id}: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _get_entities_for_config_entry
-  expr: warnings.append(f'entity_registry/list returned unexpected shape for config_entry_id={entry_id}')
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _get_entities_for_config_entry
   expr: 'warnings.append(f''registry_lookup failed for config_entry_id={entry_id}: {reason}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/config_helpers/registry.py
@@ -1767,23 +1672,8 @@ exceptions:
 - path: src/ha_mcp/tools/config_helpers/registry.py
   rule: result-prose
   symbol: _process_reg_update_result
-  expr: 'warnings.append(f''{entity_id}: entity registry update failed{field_note}: {_ws_error_msg(reg_result)}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _process_reg_update_result
   expr: 'warnings.append(f''{entity_id}: entity registry update raised: {reg_result}'')'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _raise_if_lookup_failed
-  expr: create_error_response(ErrorCode.CONNECTION_FAILED, f'Could not validate {param} because the {registry_name} registry is unavailable.', context=_registry_check_context(kind, scope, value))
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: string-list
-  symbol: <module>
-  expr: _AUTH_WS_ERROR_CODES = frozenset({'unauthorized'})
-  reason: 'Core''s own error code: routing on the code.'
 - path: src/ha_mcp/tools/config_helpers/schemas.py
   rule: string-list
   symbol: <module>
@@ -1794,16 +1684,6 @@ exceptions:
   symbol: _execute_update_simple_helper
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'helper_id is required for update action', context=_simple_helper_error_context(helper_type))
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/config_helpers/update.py
-  rule: result-prose
-  symbol: _apply_update_icon_area_labels
-  expr: 'warnings.append(f''Config updated but entity registry update failed: {_ws_error_msg(reg_result)}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/update.py
-  rule: result-prose
-  symbol: _execute_legacy_update
-  expr: 'create_error_response(code, f"Failed to update {helper_type} config: {result.get(''error'', ''Unknown error'')}", context=_simple_helper_error_context(helper_type, entity_id=entity_id))'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/config_helpers/update.py
   rule: result-prose
   symbol: _execute_update_simple_helper
@@ -1826,23 +1706,8 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/config_helpers/update.py
   rule: result-prose
-  symbol: _resolve_update_unique_id
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''Could not find {helper_type} entity: {entity_id}'', context=_simple_helper_error_context(helper_type, entity_id=entity_id, helper_id=helper_id, name=name), suggestions=suggestions)'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/update.py
-  rule: result-prose
-  symbol: _resolve_update_unique_id
-  expr: create_error_response(ErrorCode.INTERNAL_ERROR, f'Unexpected registry response for {entity_id}', context=_simple_helper_error_context(helper_type, entity_id=entity_id))
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/config_helpers/update.py
-  rule: result-prose
   symbol: stored_item
   expr: 'create_error_response(ErrorCode.CONFIG_NOT_FOUND, f''{helper_type} config not found for id: {unique_id}'', context=_simple_helper_error_context(helper_type, entity_id=entity_id))'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/config_helpers/update.py
-  rule: result-prose
-  symbol: stored_item
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Failed to fetch {helper_type} config list: {list_result.get(''error'', ''Unknown'')}", context=_simple_helper_error_context(helper_type, entity_id=entity_id))'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/config_helpers/validation.py
   rule: refusal
@@ -1869,11 +1734,6 @@ exceptions:
   symbol: replace_hash_problems
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''{kind.capitalize()} {identifier!r} already exists. {detail}Replacing it with config requires its current config_hash. Nothing was written.'', suggestions=[*([create_instead] if create_instead else []), f''Read the full config with {read}, apply your change to that config, and submit it with its config_hash'', f''For a targeted edit, use {edit_modes} instead of resending the whole config'', ''Set force_replace=true only to overwrite it deliberately''], context={id_key: identifier, ''action'': ''set'', ''parameter'': ''config_hash'', ''write_committed'': False})'
   reason: 'HA-MCP optimistic lock (config_hash): a stale or missing hash never replaces an item (native-core-contracts.md).'
-- path: src/ha_mcp/tools/config_write_errors.py
-  rule: refusal
-  symbol: reject_enabled_in_config
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "''enabled'' is a runtime-only tool parameter, not a valid automation config key", suggestions=[ENABLED_REMOVE_SUGGESTION, ENABLED_UNCHANGED_SUGGESTION], context={''action'': ''set'', ''invalid_key'': ''enabled''})'
-  reason: HA-MCP keeps the enabled parameter out of the stored config (native-core-contracts.md).
 - path: src/ha_mcp/tools/config_write_helpers.py
   rule: refusal
   symbol: refuse_write_by_bare_id_of_another_key
@@ -1884,16 +1744,6 @@ exceptions:
   symbol: reject_malformed_config
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"config carries redaction placeholders at: {'', ''.join(paths)}. Home Assistant would store them over the real values.{also}", context=context, suggestions=[suggestion])'
   reason: 'HA-MCP safeguard: placeholders from a redacted read never overwrite real values.'
-- path: src/ha_mcp/tools/config_write_helpers.py
-  rule: result-prose
-  symbol: fetch_registry_entry
-  expr: 'warnings.append(f''{purpose} unavailable for {entity_id}: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_write_helpers.py
-  rule: result-prose
-  symbol: fetch_registry_entry
-  expr: 'warnings.append(f''{purpose} unavailable for {entity_id}: {reason}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/core_contract.py
   rule: refusal
   symbol: command_payload
@@ -1908,12 +1758,17 @@ exceptions:
   rule: refusal
   symbol: validate_energy_proposal
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, ''Home Assistant Core rejected the proposed energy preferences'', context={''proposal_validation'': result})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/core_contract.py
   rule: result-prose
   symbol: _contract_bridge
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Could not obtain {feature}: {exc}. {advice}'', context={**{k: v for k, v in params.items() if k != ''payload''}, **ha_error_code_field(getattr(exc, ''code'', None))})'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/core_refusals.py
+  rule: result-prose
+  symbol: raise_core_refusal
+  expr: 'create_error_response(code or refusal_code(refusal, entity_id), f''{what}: {refusal}{suffix}'', suggestions=suggestions, context={**context, **core_refusal_fields(refusal)})'
+  reason: Passes on the refusal Home Assistant gave, after what the tool was doing.
 - path: src/ha_mcp/tools/core_release_analysis.py
   rule: result-prose
   symbol: _Releases.unverified_release
@@ -1923,11 +1778,6 @@ exceptions:
   rule: result-prose
   symbol: _installed_integrations
   expr: warnings.append(f'Installed integrations could not be read ({e}), so no breaking-change entry says whether it concerns this installation.')
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/core_release_analysis.py
-  rule: result-prose
-  symbol: _repairs
-  expr: warnings.append(f"Repairs issues could not be read ({reply.get('error')}), so breaking_changes has no repairs list.")
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/core_release_analysis.py
   rule: string-list
@@ -1943,7 +1793,7 @@ exceptions:
   rule: refusal
   symbol: _raise_describe_error
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"''{card_type}'' is not a known card type.", suggestions=[''Use one of: '' + '', ''.join(result.get(''card_types'', []))], context={''action'': ''describe'', ''card_type'': card_type})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the component's answer that the installed frontend has no such card, with the types it has.
 - path: src/ha_mcp/tools/dashboard_card_describe.py
   rule: result-prose
   symbol: _raise_describe_error
@@ -1979,11 +1829,16 @@ exceptions:
   symbol: save_dashboard_config
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Dashboard write outcome unknown: save request was cancelled'', suggestions=[''Read the dashboard before retrying to check whether the save applied''], context={''action'': action, ''url_path'': url_path, ''reason'': ''write_outcome_unknown'', ''write_committed'': None, ''post_write_verified'': False})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/dashboard_read_errors.py
-  rule: result-prose
-  symbol: raise_unresolved_delete
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f"Dashboard ''{url_path}'' not found", details=f"No dashboard found with URL path or internal ID ''{url_path}''.", suggestions=[DASHBOARD_LIST_SUGGESTION], context={''action'': ''delete'', ''url_path'': url_path, ''available_dashboard_ids'': available_ids})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/dashboard_registry_writes.py
+  rule: refusal
+  symbol: check_overview_call
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "overview_preferences applies to url_path=''home'', without config, patch or python_transform", suggestions=["Change the dashboard''s config in a separate call"], context={''action'': ''set'', ''url_path'': url_path})'
+  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/dashboard_registry_writes.py
+  rule: refusal
+  symbol: refuse_unshown_default_write
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "Home Assistant''s default dashboard is its built-in Overview (''home''), which has no config to replace. A config saved for ''default''/''lovelace'' is not shown until the next restart, when Home Assistant turns it into a separate dashboard, and into the default one if none is set.", suggestions=[_OWN_DASHBOARD_HINT, _PREFERENCES_HINT], context={''action'': ''set'', ''url_path'': ''lovelace''})'
+  reason: Home Assistant offers no refusal here (its lovelace/config/save accepts the write, and nothing shows it until a restart turns it into a dashboard of its own); the guard runs only where Core lists no lovelace dashboard and serves the built-in home panel, both read at run time.
 - path: src/ha_mcp/tools/dev_backup.py
   rule: refusal
   symbol: apply_dev_backup_config
@@ -2014,156 +1869,6 @@ exceptions:
   symbol: import_settings_file
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "Importing needs settings_file: an export''s settings_file, or a file downloaded from a settings page.")'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools.control_device_smart
-  expr: 'create_error_response(ErrorCode.SERVICE_INVALID_ACTION, f"Invalid action ''{action}'' for domain ''{domain}''", suggestions=[f"Valid actions for {domain}: {'', ''.join(valid_actions)}", "Use ''toggle'' for simple on/off control"], context={''entity_id'': entity_id, ''action'': action, ''valid_actions'': valid_actions})'
-  reason: ha_bulk_control's actions are HA-MCP's own verbs; refusing any other keeps a row from calling a service outside them, past the gates and security rules of ha_call_service.
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._parse_parameters
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_JSON, f''Invalid JSON in parameters: {parameters}'', suggestions=[''Parameters should be a valid JSON object'', "Example: {''brightness'': 102, ''color_temp_kelvin'': 4000}"], context={''entity_id'': entity_id, ''action'': action})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_INVALID_PARAMETER, f''Operation at index {i} contains unsupported key(s): {key_list}'', {''index'': i, ''unsupported_keys'': obsolete_keys}, suggestions=[_BULK_ROW_SHAPE_SUGGESTION])'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_INVALID_PARAMETER, f''Operation at index {i} is not a dict: {type(op).__name__}'', {''index'': i})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_INVALID_PARAMETER, f''Operation at index {i} requires string entity_id and action fields'', {''index'': i})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_INVALID_PARAMETER, f''Operation at index {i} timeout_seconds must be a non-negative number'', {''index'': i})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_INVALID_PARAMETER, f''Operation at index {i} validate_first must be a boolean'', {''index'': i})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools._validate_bulk_operations
-  expr: 'cls._skip_bulk_operation(skipped_operations, op, ErrorCode.VALIDATION_MISSING_PARAMETER, f"Operation at index {i} missing required fields: {'', ''.join(missing)}", {''index'': i})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools.bulk_device_control
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''All {len(operations)} operation(s) failed validation; nothing was dispatched'', suggestions=[_BULK_ROW_SHAPE_SUGGESTION, "Each operation requires ''entity_id'' and ''action''", ''Check skipped_details for the per-operation reason'', "Example: {''entity_id'': ''light.living_room'', " + "''action'': ''on''}"], context={''skipped_details'': skipped_operations})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools.bulk_device_control
-  expr: 'create_error_response(ErrorCode.VALIDATION_MISSING_PARAMETER, ''No operations provided'', suggestions=[''Provide a list of device control operations''], context={''results'': []})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: refusal
-  symbol: DeviceControlTools.get_bulk_operation_status
-  expr: create_error_response(ErrorCode.VALIDATION_MISSING_PARAMETER, 'No operation IDs provided', suggestions=['Provide the operation_ids that ha_bulk_control returned'])
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._build_ambiguous_bulk_response
-  expr: '{''message'': f''{entity_id} {action} dispatched but no usable batch confirmation arrived; not retried''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._build_bulk_response
-  expr: '{''message'': f''Use ha_get_operation_status(operation_id=[...]) to check all {len(operation_ids)} operations''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._execute_parallel
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Exception during execution: {result!s}'')'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._execute_sequential
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Exception during execution: {e!s}'')'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._map_component_op_result
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''Entity not found: {entity_id}'', suggestions=[''Use ha_search to find the correct entity'', ''Check the entity is not disabled in Home Assistant''], context={''entity_id'': entity_id, ''action'': action})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._map_component_op_result
-  expr: '{''message'': f''{entity_id} {action} '' + (''confirmed'' if confirmed else ''dispatched'')}'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools._validate_entity_exists
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''Entity not found: {entity_id}'', suggestions=[''Use ha_search to find the correct entity'', ''Check entity is not disabled in Home Assistant''], context={''entity_id'': entity_id, ''action'': action})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.control_device_smart
-  expr: '{''message'': f''Command sent to {entity_id}. Use ha_get_operation_status to verify completion.''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.get_device_operation_status
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, ''Operation cleaned up during status poll'', suggestions=[''Operation may have completed and been purged before '' + ''verification finished'', ''Use ha_bulk_control to start a new operation''], context={''operation_id'': operation_id})'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.get_device_operation_status
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, ''Operation not found or expired'', suggestions=[''Operation may have been cleaned up after completion'', ''Check operation ID spelling'', ''Use ha_bulk_control to start a new operation''], context={''operation_id'': operation_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.get_device_operation_status
-  expr: 'create_error_response(ErrorCode.TIMEOUT_OPERATION, f''Operation timed out after {operation.timeout_ms}ms'', context={''operation_id'': operation_id, ''entity_id'': operation.entity_id, ''action'': operation.action, ''elapsed_ms'': operation.elapsed_ms}, suggestions=[''Device may be slow to respond or offline'', ''Check device connectivity'', ''Try increasing timeout for slow devices'', ''Verify device is powered on''])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.get_device_operation_status
-  expr: '{''message'': f''Device {operation.entity_id} successfully {operation.action}''}'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/device_control.py
-  rule: result-prose
-  symbol: DeviceControlTools.get_device_operation_status
-  expr: '{''message'': f''Waiting for {operation.entity_id} to respond to {operation.action}...''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_matter_diagnostics
-  expr: 'warnings.append(f"Matter node diagnostics unavailable: {core_error_message(result.get(''error'') or ''request failed'')}")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_matter_diagnostics
-  expr: 'warnings.append(f''Matter node diagnostics unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_zha_metrics
-  expr: 'warnings.append(f"ZHA radio metrics unavailable: {core_error_message(zha_result.get(''error'') or ''request failed'')}")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_zha_metrics
-  expr: 'warnings.append(f''ZHA radio metrics unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_zwave_status
-  expr: 'warnings.append(f"Z-Wave node status unavailable: {core_error_message(zwave_result.get(''error'') or ''request failed'')}")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/device_enrichment.py
-  rule: result-prose
-  symbol: enrich_zwave_status
-  expr: 'warnings.append(f''Z-Wave node status unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/diagnostics_helpers.py
   rule: result-prose
   symbol: _fetch_raw_diagnostics
@@ -2194,6 +1899,11 @@ exceptions:
   symbol: <module>
   expr: _ROW_KEYS = frozenset({'success', 'entity_id', 'entity_entry', 'updates'})
   reason: HA-MCP's own result keys.
+- path: src/ha_mcp/tools/entity_options.py
+  rule: refusal
+  symbol: check_options
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, verdict[''refusal''], context={''entity_id'': entity_id, ''options'': {domain: values}})'
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/entity_param_parsing.py
   rule: refusal
   symbol: _parse_aliases_param
@@ -2301,11 +2011,6 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
-  symbol: reject_unusable_options
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, verdict[''refusal''], context={''entity_id'': entity_id, ''options'': {''sensor'': sensor}})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
-- path: src/ha_mcp/tools/entity_update_fields.py
-  rule: refusal
   symbol: reject_use_device_name_without_device
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''{entity_id} has no device, so there is no device name to follow'', context={''entity_id'': entity_id}, suggestions=["Pass name=''<text>'' to give the entity a custom name"])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
@@ -2399,11 +2104,6 @@ exceptions:
   symbol: _raise_unexpected_registry_reply
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Reading the entity registry for {entity_id} returned no entry ({type(reply).__name__}). Nothing was changed.'', context={''entity_id'': entity_id})'
   reason: Reports what the entity registry Home Assistant returned holds for the entity.
-- path: src/ha_mcp/tools/flow_helper_lookup.py
-  rule: result-prose
-  symbol: _read_registry_entry
-  expr: 'create_error_response(ws_failure_code(result), f"Reading the entity registry for {entity_id} failed: {result.get(''error'') or ''unknown error''}", context={''entity_id'': entity_id}, suggestions=result.get(''suggestions''))'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/flow_helper_lookup.py
   rule: result-prose
   symbol: raise_flow_helper_lookup_error
@@ -2580,10 +2280,15 @@ exceptions:
   expr: _RETRY_IS_SAFE = ['GitHub may be slow; this is safe to retry']
   reason: HA-MCP's own suggestions.
 - path: src/ha_mcp/tools/helper_flows.py
+  rule: judged-read
+  symbol: require_helper_type
+  expr: helper_type not in flow_types
+  reason: The list is the one behind Home Assistant's own Create helper, read on this call. Without the refusal Home Assistant would start any integration's setup from the helper tool, past a tool policy on ha_set_integration.
+- path: src/ha_mcp/tools/helper_flows.py
   rule: refusal
   symbol: _raise_unknown_helper_type
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''Unknown helper_type {helper_type!r}: it is neither a storage helper nor one of the helper flows this Home Assistant lists.'', context={''helper_type'': helper_type}, suggestions=[''Storage helpers: '' + '', ''.join(sorted(storage_types)), ''Helper flows on this instance: '' + '', ''.join(sorted(flow_types)), ''Zones: ha_get_zone, ha_set_zone and ha_remove_zone''])'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: The list is the one behind Home Assistant's own Create helper, read on this call. Without the refusal Home Assistant would start any integration's setup from the helper tool, past a tool policy on ha_set_integration.
 - path: src/ha_mcp/tools/helpers.py
   rule: refusal
   symbol: _parse_json_dict_param
@@ -2611,13 +2316,8 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/helpers.py
   rule: result-prose
-  symbol: raise_core_refusal
-  expr: 'create_error_response(ws_failure_code(result), f"{what}: {core_error_message(result.get(''error'', ''Unknown error''))}{suffix}", suggestions=suggestions, context={**(context or {}), ''ha_error_code'': result.get(''error_code'')})'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/helpers.py
-  rule: result-prose
   symbol: read_or_warn
-  expr: 'warnings.append(f"Could not read {what}: {core_error_message(err)} (Core code: {err.code or ''none''})")'
+  expr: 'warnings.append(f"Could not read {what}: {err} (Core code: {err.code or ''none''})")'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/history_coverage.py
   rule: result-prose
@@ -2674,16 +2374,6 @@ exceptions:
   symbol: summary_warnings
   expr: 'warnings.append(f"limit left the shortest states out of summary.states, per entity: {'', ''.join(cut)}. A brief state such as unavailable may be among them; raise limit (max 1000) or shorten the time range to list every state.")'
   reason: Discloses an HA-MCP response or workload bound.
-- path: src/ha_mcp/tools/integration_entry_extras.py
-  rule: result-prose
-  symbol: _ws_result
-  expr: 'warnings.append(f"{message[''type'']} failed: {exc}")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/integration_entry_extras.py
-  rule: result-prose
-  symbol: _ws_result
-  expr: 'warnings.append(f"{message[''type'']} failed: {result.get(''error'')}")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/integration_entry_list.py
   rule: result-prose
   symbol: _fetch_rest_entries
@@ -2709,11 +2399,6 @@ exceptions:
   symbol: update_entry_settings
   expr: response['warnings'] = ['Home Assistant could not reload the entry with its new settings; restart Home Assistant to apply them.']
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/integration_entry_settings.py
-  rule: result-prose
-  symbol: update_subentry
-  expr: 'response[''warnings''] = [f"The subentry was updated, but reading it back failed: {listed.get(''error'')}"]'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/integration_entry_state.py
   rule: refusal
   symbol: set_log_level
@@ -2722,23 +2407,8 @@ exceptions:
 - path: src/ha_mcp/tools/integration_entry_state.py
   rule: result-prose
   symbol: set_entry_enabled
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Failed to {(''enable'' if enabled else ''disable'')} integration: {error_msg}", context={''entry_id'': entry_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/integration_entry_state.py
-  rule: result-prose
-  symbol: set_entry_enabled
   expr: '{''message'': f"Integration {(''enabled'' if enabled else ''disabled'')} successfully"}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/integration_entry_state.py
-  rule: result-prose
-  symbol: set_log_level
-  expr: 'create_error_response(ws_failure_code(result), f"Failed to set the log level for ''{domain}'': {result.get(''error'') or ''unknown error''}", context={''domain'': domain, ''entry_id'': entry_id})'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/integration_flow_steps.py
-  rule: result-prose
-  symbol: _ComponentRoute._call
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"{_COMMAND_TYPE} failed: {reply.get(''error'')}", suggestions=[_FAILED_IN_HOME_ASSISTANT], context={''flow_id'': flow_id, ''ha_error_code'': reply.get(''error_code'')})'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/integration_flow_steps.py
   rule: result-prose
   symbol: abort_flow
@@ -2774,11 +2444,6 @@ exceptions:
   symbol: _finished
   expr: '{''message'': f''{target.domain} integration created''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/integration_ws_commands.py
-  rule: refusal
-  symbol: _refuse_own_matter_fabric
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, _OWN_FABRIC_REFUSAL.format(active), context={**context, ''active_fabric_index'': active}, suggestions=["Pass another controller''s fabric_index"])'
-  reason: 'HA-MCP safeguard: never removes the fabric of the controller in use.'
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: refusal
   symbol: refuse_gated_service
@@ -2826,11 +2491,6 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: refusal
-  symbol: send_integration_command
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, refusal.message, context=context, suggestions=refusal.suggestions)
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/integration_ws_commands.py
-  rule: refusal
   symbol: send_ws_command
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"The data's entry_id '{payload['entry_id']}' differs from entry_id '{entry_id}', the entry checked; a command that takes an entry_id would act on the data's", context=context, suggestions=['Drop entry_id from the data, or give the same one'])
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
@@ -2839,16 +2499,6 @@ exceptions:
   symbol: send_ws_command
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"ws_command must be one of this {domain} entry's own '{domain}/' commands", context=context, suggestions=[_LIST_SUGGESTION])
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/integration_ws_commands.py
-  rule: result-prose
-  symbol: _refuse_own_matter_fabric
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, "matter/node_diagnostics did not name Home Assistant's own fabric, so the fabric removal was not sent", context=context, suggestions=['Retry once the node has been interviewed'])
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/integration_ws_commands.py
-  rule: result-prose
-  symbol: _refuse_own_matter_fabric
-  expr: create_error_response(ErrorCode.TIMEOUT_OPERATION, f'matter/node_diagnostics got no answer ({lost}), so the fabric removal was not sent', context=context, suggestions=['Retry once the node answers again'])
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: result-prose
   symbol: _release_warnings
@@ -2867,7 +2517,7 @@ exceptions:
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: string-list
   symbol: <module>
-  expr: CONFIRM_COMMANDS = frozenset({'zwave_js/hard_reset_controller', 'zwave_js/remove_failed_node', 'zwave_js/remove_node', 'zwave_js/replace_failed_node', 'zwave_js/restore_nvm', 'zwave_js/unprovision_smart_start_node', 'zha/devices/unbind', 'zha/group/remove', 'zha/groups/unbind', 'zha/network/backups/restore', 'zha/network/change_channel', 'matter/remove_matter_fabric', 'thread/delete_dataset', 'otbr/create_network', 'otbr/set_channel', 'otbr/set_network'})
+  expr: CONFIRM_COMMANDS = frozenset({'zwave_js/hard_reset_controller', 'zwave_js/remove_failed_node', 'zwave_js/remove_node', 'zwave_js/replace_failed_node', 'zwave_js/restore_nvm', 'zwave_js/unprovision_smart_start_node', 'zha/devices/unbind', 'zha/group/remove', 'zha/groups/unbind', 'zha/network/backups/restore', 'zha/network/change_channel', 'thread/delete_dataset', 'otbr/create_network', 'otbr/set_channel', 'otbr/set_network'})
   reason: 'HA-MCP safeguard: destructive commands that need the caller''s confirmation.'
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: string-list
@@ -2884,11 +2534,6 @@ exceptions:
   symbol: call_llm_tool
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"An LLM API tool cannot run 'ha_mcp_tools' actions ({', '.join(named)}); use the dedicated ha-mcp tools.", context=context)
   reason: Protects HA-MCP's own integration and app from being changed through themselves.
-- path: src/ha_mcp/tools/llm_api_tools.py
-  rule: refusal
-  symbol: call_llm_tool
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, refusal.message, context=context, suggestions=refusal.suggestions)
-  reason: 'HA-MCP safeguard: placeholders from a redacted read never overwrite real values.'
 - path: src/ha_mcp/tools/llm_api_tools.py
   rule: result-prose
   symbol: _not_listed
@@ -3009,11 +2654,6 @@ exceptions:
   symbol: LogbookLogSourceMixin._logbook_time
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"Invalid {name} ''{value}'': not an ISO 8601 timestamp", suggestions=[f"Use ISO format, e.g. {name}=''2026-08-28T01:00:00Z''"])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/log_sources_logbook.py
-  rule: refusal
-  symbol: LogbookLogSourceMixin._raise_logbook_rejection
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, str(response.get(''error'') or ''Invalid logbook request''), context={''error_code'': error_code}, suggestions=[''Action calls take a time window and no other filter''] if command == ''logbook/get_action_calls'' else ["Check that ''entity_id'' uses ''domain.object_id'' form, " + "e.g. ''light.kitchen''"])'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
 - path: src/ha_mcp/tools/log_sources_logbook.py
   rule: refusal
   symbol: LogbookLogSourceMixin._scope
@@ -3153,16 +2793,6 @@ exceptions:
   rule: result-prose
   symbol: _device_members
   expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Device not found: {device_id}; nothing was written'', suggestions=[''Use ha_search to find the device_id''], context={''device_id'': device_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/scene_capture.py
-  rule: result-prose
-  symbol: read_captures
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"Device {'', ''.join(empty)} has no entity with a state the scene editor saves; nothing was written", suggestions=["Check the device''s entities with ha_get_device"], context={''device_ids'': empty, ''members'': {d: devices[d] for d in empty}})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/scene_capture.py
-  rule: result-prose
-  symbol: read_captures
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"No state to capture for {'', ''.join(missing)}; nothing was written", suggestions=[''Use ha_search to find the entity_ids''], context={''entity_ids'': missing})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/scene_capture.py
   rule: result-prose
@@ -3419,6 +3049,16 @@ exceptions:
   symbol: running_version_report
   expr: warnings.append(f'Running {__version__}, but {installed} is installed; restart {restart} to finish applying the update.')
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/service_calls.py
+  rule: refusal
+  symbol: _raise_overreach
+  expr: 'create_validation_error(f''Nothing was sent: {reached}. A group passes an action on to all its members. Target the entities to change by name, without the group or an area that holds it.'', parameter=''target'')'
+  reason: 'HA-MCP safeguard: a call never switches a group member it means to spare, which Home Assistant does without a word.'
+- path: src/ha_mcp/tools/service_calls.py
+  rule: result-prose
+  symbol: service_call_reply
+  expr: warnings.append(f'The target holds no entity Home Assistant offers {call.action} for, so nothing may have happened.')
+  reason: Discloses that Core's own target lookup found no entity for the action, which Core accepts without a word.
 - path: src/ha_mcp/tools/smart_search/_base.py
   rule: result-prose
   symbol: _SearchBase._extract_registry_list
@@ -3464,11 +3104,6 @@ exceptions:
   symbol: _window_sources
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'Supply one to twelve journal source names.')
   reason: HA-MCP workload bound (native-core-contracts.md, Preserve independent safeguards).
-- path: src/ha_mcp/tools/supervisor_log_reader.py
-  rule: refusal
-  symbol: exact_log_window
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'Supply start_time and end_time with UTC offsets. Raw reads accept a non-negative offset; continue a timeline with next_start_time.')
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/supervisor_log_reader.py
   rule: result-prose
   symbol: _proxy_selection
@@ -3628,7 +3263,7 @@ exceptions:
   rule: refusal
   symbol: AddOnTools._execute_config_mode
   expr: 'create_validation_error(verdict.get(''message'') or ''Supervisor did not validate the proposed options.'', parameter=parameter, context={''slug'': slug}, suggestions=[f"Check the options against ha_get_app(slug=''{slug}'')''s schema"])'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
+  reason: Passes on the rejection Core, Supervisor or the installed frontend gave.
 - path: src/ha_mcp/tools/tools_addons.py
   rule: refusal
   symbol: AddOnTools._execute_registry_action
@@ -4016,11 +3651,6 @@ exceptions:
   reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/tools_areas.py
   rule: result-prose
-  symbol: AreaTools._raise_if_unknown
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''{kind.capitalize()} not found: {identifier}'', context={''kind'': kind, id_key: identifier, ''ha_error_code'': ''unknown_error''}, suggestions=[f''To create a new {kind}, omit id'', f''To update an existing {kind}, pass its exact {id_key} (list them with ha_list_floors_areas())''])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_areas.py
-  rule: result-prose
   symbol: AreaTools._verify_area_labels_written
   expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'Area write succeeded but the returned entry does not contain the requested labels', context=self._label_verify_context(parsed_labels=parsed_labels, kind=kind, returned_id=returned_id, operation=operation, name=name, write_committed=True), suggestions=['The area write already committed; do not retry create.', 'Apply the labels on their own with ha_set_area_or_floor(' + f"kind='area', id={returned_id!r}, " + f'labels={parsed_labels!r}).', 'Verify the label IDs exist with ha_config_get_label() ' + '— Home Assistant drops unknown ones silently.'])
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -4034,11 +3664,6 @@ exceptions:
   symbol: AreaTools.ha_list_floors_areas
   expr: '{''message'': f''Found {len(topology)} floor(s), {len(_orig_all_areas)} area(s), {len(unassigned_areas)} unassigned, {len(orphaned_areas)} orphaned''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_areas.py
-  rule: result-prose
-  symbol: AreaTools.ha_remove_area_or_floor
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''{kind.capitalize()} not found: {id}'', context={**context, ''ha_error_code'': result.get(''error_code'')}, suggestions=[''Use ha_list_floors_areas() to see the existing areas and floors''])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_areas.py
   rule: result-prose
   symbol: AreaTools.ha_remove_area_or_floor
@@ -4075,11 +3700,6 @@ exceptions:
   expr: 'create_error_response(ErrorCode.VALIDATION_MISSING_PARAMETER, f"''{name}'' is required for action=''{action}''.", context={''action'': action, ''missing_parameter'': name}, suggestions=[f"Pass {name} to ha_manage_blueprints(action=''{action}'', ...)", ''Use ha_manage_blueprints(action="list") to see installed blueprints''])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_blueprints.py
-  rule: refusal
-  symbol: check_blueprint_domain
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"Invalid domain ''{domain}''. Home Assistant keeps blueprints for: {'', ''.join(domains) or ''no domain''}", context={''domain'': domain, ''valid_domains'': domains})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
-- path: src/ha_mcp/tools/tools_blueprints.py
   rule: result-prose
   symbol: BlueprintTools._delete_blueprint
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Home Assistant reported the delete succeeded, but blueprint ''{path}'' is still installed.", context={''domain'': domain, ''path'': path}, suggestions=[''Check the Home Assistant logs for a filesystem error'', ''Verify the blueprints directory is writable''])'
@@ -4094,16 +3714,6 @@ exceptions:
   symbol: BlueprintTools._merge_blueprint_body
   expr: warnings.append(f'The YAML was re-fetched from {source_url}, not read from the installed file — it includes any upstream change made since the blueprint was imported.')
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/tools_blueprints.py
-  rule: result-prose
-  symbol: BlueprintTools._raise_delete_failure
-  expr: 'create_error_response(ErrorCode.RESOURCE_LOCKED, f"Blueprint ''{path}'' cannot be deleted: {detail}.", context={''domain'': domain, ''path'': path, ''in_use_by'': consumers.entity_ids}, suggestions=suggestions)'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_blueprints.py
-  rule: result-prose
-  symbol: BlueprintTools._raise_not_found
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Blueprint not found: {path}'', context={''path'': path, ''domain'': domain, ''available_blueprints'': list(blueprints_data.keys())[:10]}, suggestions=[f''Use ha_manage_blueprints(action="list", domain="{domain}") to see all available blueprints'', "Check the path format (e.g., ''homeassistant/motion_light.yaml'')", *unchecked])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_bug_report.py
   rule: refusal
   symbol: BugReportTools.ha_report_issue
@@ -4177,18 +3787,8 @@ exceptions:
 - path: src/ha_mcp/tools/tools_categories.py
   rule: result-prose
   symbol: CategoryTools.ha_config_remove_category
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Category not found: {category_id}'', context={**context, ''ha_error_code'': result.get(''error_code'')}, suggestions=[f"Use ha_config_get_category(''{scope}'') without category_id to see all categories"])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_categories.py
-  rule: result-prose
-  symbol: CategoryTools.ha_config_remove_category
   expr: '{''message'': f''Successfully deleted category: {category_id}''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_categories.py
-  rule: result-prose
-  symbol: CategoryTools.ha_config_set_category
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Category {category_id!r} not found in scope {scope!r}: {reason}'', context={**context, ''ha_error_code'': result.get(''error_code'')}, suggestions=[f"Use ha_config_get_category(''{scope}'') without category_id to see all categories", ''Check the scope: a category exists only in the scope it was created in''])'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_categories.py
   rule: result-prose
   symbol: CategoryTools.ha_config_set_category
@@ -4362,7 +3962,7 @@ exceptions:
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: refusal
   symbol: DashboardConfigTools._fetch_search_dashboard_config
-  expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, ''Strategy dashboards have no explicit cards to search'', suggestions=["Use ''Take Control'' in HA UI to convert to editable", ''Or create a non-strategy dashboard''], context={''action'': ''search'', ''url_path'': url_path})'
+  expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, ''Strategy dashboards have no explicit cards to search'', suggestions=[''Give it a config of its own with ha_config_set_dashboard(take_control=True)'', ''Or create a non-strategy dashboard''], context={''action'': ''search'', ''url_path'': url_path})'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: refusal
@@ -4371,7 +3971,7 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: refusal
-  symbol: DashboardConfigTools._finalize_get_result
+  symbol: _refuse_view_of_no_config
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, NO_STORED_CONFIG_NOTE, context={''url_path'': url_path, ''view_path'': view_path}, suggestions=[''Omit view_path: there are no static views to scope to''])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
@@ -4417,7 +4017,7 @@ exceptions:
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: refusal
   symbol: DashboardConfigTools.ha_config_set_dashboard
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''patch cannot be combined with dashboard metadata (title, icon, require_admin, show_in_sidebar)'', suggestions=[''Update metadata in a separate ha_config_set_dashboard call without patch, config or python_transform''], context={''action'': action, ''url_path'': url_path, ''write_committed'': False})'
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''{action} cannot be combined with dashboard metadata (title, icon, require_admin, show_in_sidebar, set_default)'', suggestions=[''Update metadata in a separate ha_config_set_dashboard call without patch, config or python_transform''], context={''action'': action, ''url_path'': url_path, ''write_committed'': False})'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: refusal
@@ -4438,11 +4038,6 @@ exceptions:
   rule: result-prose
   symbol: DashboardConfigTools._fetch_search_dashboard_config
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Dashboard config is empty or invalid'', suggestions=[''Initialize dashboard with ha_config_set_dashboard''], context={''action'': ''search'', ''url_path'': url_path})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_config_dashboards.py
-  rule: result-prose
-  symbol: DashboardConfigTools._fetch_search_dashboard_config
-  expr: 'create_error_response(read_failure_code(response), f''Failed to get dashboard: {error_msg}'', suggestions=[''Verify dashboard exists with ha_config_get_dashboard(list_only=True)'', ''Check HA connection''], context={''action'': ''search'', ''url_path'': url_path})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: result-prose
@@ -4486,16 +4081,6 @@ exceptions:
   reason: Discloses an HA-MCP response or workload bound.
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: result-prose
-  symbol: DashboardConfigTools._send_dashboard_metadata_update
-  expr: 'create_error_response(code=ws_failure_code(meta_result), message=f''Failed to update dashboard metadata: {error_msg}'', context={''action'': ''update'', ''url_path'': url_path})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_config_dashboards.py
-  rule: result-prose
-  symbol: DashboardConfigTools.ha_config_delete_dashboard
-  expr: '{''message'': ''Dashboard already deleted or does not exist''}'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_config_dashboards.py
-  rule: result-prose
   symbol: DashboardConfigTools.ha_config_delete_dashboard
   expr: '{''message'': ''Dashboard deleted successfully''}'
   reason: HA-MCP's own report of what the tool did.
@@ -4508,11 +4093,6 @@ exceptions:
   rule: result-prose
   symbol: _get_dashboard_config_internal
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Dashboard config response was not a dict'', context={''url_path'': url_path})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_config_dashboards.py
-  rule: result-prose
-  symbol: _get_dashboard_config_internal
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, f'{DASHBOARD_FETCH_FAILED_PREFIX}{error_msg}', context=error_context)
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: result-prose
@@ -4539,11 +4119,6 @@ exceptions:
   symbol: <module>
   expr: '_DASHBOARD_SKILL_FILES: tuple[str, ...] = (''references/dashboard-guide.md'',)'
   reason: HA-MCP's own skill files.
-- path: src/ha_mcp/tools/tools_config_dashboards.py
-  rule: result-prose
-  symbol: DashboardConfigTools._attach_panel_after_delete
-  expr: 'result[''warnings''] = [f''The dashboard was deleted; get_panels failed: {failure}'']'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: string-list
   symbol: <module>
@@ -4904,16 +4479,6 @@ exceptions:
   symbol: EntityTools._apply_device_rename
   expr: '{''warnings'': [''Entity has no associated device — device rename skipped'']}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_entities.py
-  rule: result-prose
-  symbol: EntityTools._apply_device_rename
-  expr: '{''warnings'': [f''Entity updated but device rename failed: {_extract_ws_error(device_result)}'']}'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/tools_entities.py
-  rule: result-prose
-  symbol: EntityTools.ha_remove_entity
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"Entity ''{entity_id}'' not found in registry", context={''entity_id'': entity_id, ''ha_error_code'': ''not_found''}, suggestions=[''Use ha_search() to find valid entity IDs'', ''The entity may have already been removed''])'
-  reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/tools_filesystem.py
   rule: refusal
   symbol: FilesystemTools.ha_delete_file
@@ -4958,11 +4523,6 @@ exceptions:
   rule: result-prose
   symbol: GroupTools._call_group_service
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''group.{service} got no answer, so whether it was applied is unknown: {e}'', context={''object_id'': object_id, ''write_outcome_unknown'': True}, suggestions=[''Check with ha_config_list_groups() before retrying''])'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/tools_groups.py
-  rule: result-prose
-  symbol: GroupTools._call_group_service
-  expr: 'create_error_response(code, f''group.{service} failed: {error}'', context={''object_id'': object_id, ''ha_error_code'': error_code}, suggestions=suggestions)'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_groups.py
   rule: result-prose
@@ -5072,28 +4632,8 @@ exceptions:
 - path: src/ha_mcp/tools/tools_integrations.py
   rule: result-prose
   symbol: IntegrationTools._delete_config_subentry
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Subentry {subentry_id} not found under config entry {entry_id}. May indicate it was already removed, never existed, or one of the identifiers is a typo. Verify with ha_get_integration(entry_id=..., include_subentries=True) before retrying.'', context={''entry_id'': entry_id, ''subentry_id'': subentry_id})'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._delete_config_subentry
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Failed to delete config subentry: {error_msg}'', context={''entry_id'': entry_id, ''subentry_id'': subentry_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._delete_config_subentry
   expr: '{''message'': f''Successfully deleted config subentry: {subentry_id}''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._delete_direct_entry
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Config entry {entry_id} not found. May indicate it was already removed, never existed, or the identifier is a typo. Verify with ha_get_integration() before retrying.'', context={''entry_id'': entry_id}, suggestions=[''Use ha_get_integration() without entry_id to see all config entries''])'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._delete_flow_config_entry
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Config entry {entry_id} for {target} not found at delete time (resolved by registry but absent when DELETE reached Home Assistant). May indicate a concurrent removal.'', context={''entry_id'': entry_id, ''target'': target, ''helper_type'': helper_type})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_integrations.py
   rule: result-prose
   symbol: IntegrationTools._delete_resolved_flow_helper
@@ -5112,53 +4652,18 @@ exceptions:
 - path: src/ha_mcp/tools/tools_integrations.py
   rule: result-prose
   symbol: IntegrationTools._delete_simple_via_unique_id
-  expr: 'create_error_response(ws_failure_code(result), f''Failed to delete helper: {error_msg}'', suggestions=[''Make sure the helper exists and is not being used by automations or scripts''], context={''target'': target, ''entity_id'': entity_id, ''unique_id'': unique_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._delete_simple_via_unique_id
   expr: '{''message'': f''Successfully deleted {helper_type}: {target} (entity: {entity_id}).''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._fetch_config_subentries
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Unexpected config subentry list response'', context={''entry_id'': entry_id, ''details'': result})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._fetch_config_subentries
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Failed to list config subentries: {error_msg}'', context={''entry_id'': entry_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._registry_still_has_entry
-  expr: '{''error'': ''the reply carried no registry entry''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: IntegrationTools._resolve_helper_unique_id
-  expr: '{''error'': ''not found in entity registry''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_integrations.py
   rule: result-prose
   symbol: IntegrationTools.ha_remove_helpers_integrations
   expr: '{''warning'': ''This will delete the helper or integration. Recovery is not guaranteed.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_integrations.py
-  rule: result-prose
-  symbol: _raise_registry_read_failure
-  expr: 'create_error_response(ws_failure_code(failure), f''Reading the entity registry for {entity_id} failed: {detail}. Nothing was deleted.'', context={''target'': target, ''entity_id'': entity_id}, suggestions=failure.get(''suggestions'') or [''Retry; check the Home Assistant connection if it keeps failing.''])'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_labels.py
   rule: refusal
   symbol: LabelTools._parse_areas_param
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''Invalid areas parameter: {e}'')'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_labels.py
-  rule: refusal
-  symbol: LabelTools._require_areas_exist
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"areas contains area IDs that do not exist in the area registry: {'', ''.join((repr(a) for a in unknown))}", context={''areas'': unique, ''unknown_area_ids'': unknown}, suggestions=[''Use ha_list_floors_areas() to list valid area IDs.'', ''Omit areas to leave area assignments unchanged.'', f''Available area_ids: {sorted(known)}''])'
-  reason: Registry id pre-check kept as a safeguard (#2632, Areas & Floors).
 - path: src/ha_mcp/tools/tools_labels.py
   rule: refusal
   symbol: LabelTools._unique_area_ids
@@ -5174,16 +4679,6 @@ exceptions:
   symbol: LabelTools._label_set_success_response
   expr: '{''message'': f"Successfully {action_past} label: {label_data.get(''name'')}"}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_labels.py
-  rule: result-prose
-  symbol: LabelTools._list_area_registry
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'Failed to retrieve area registry while assigning label', details=details, context=context, suggestions=['Check Home Assistant connection', 'Use ha_list_floors_areas() to list areas'])
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_labels.py
-  rule: result-prose
-  symbol: LabelTools._list_labels
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'Label registry returned a missing or non-list result', context=context)
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_labels.py
   rule: result-prose
   symbol: LabelTools._require_existing_label
@@ -5207,11 +4702,6 @@ exceptions:
 - path: src/ha_mcp/tools/tools_labels.py
   rule: result-prose
   symbol: LabelTools.ha_config_remove_label
-  expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''Label not found: {label_id}'', context={**context, ''ha_error_code'': result.get(''error_code'')}, suggestions=[''Use ha_config_get_label() without label_id to see all labels''])'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_labels.py
-  rule: result-prose
-  symbol: LabelTools.ha_config_remove_label
   expr: '{''message'': f''Successfully deleted label: {label_id}''}'
   reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/tools_logs.py
@@ -5232,7 +4722,7 @@ exceptions:
 - path: src/ha_mcp/tools/tools_logs.py
   rule: refusal
   symbol: LogTools.get_logs
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'An exact window takes start_time, end_time, search and limit, with sources for a timeline or offset for one raw source.')
+  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'An exact window takes start_time, end_time, search and limit, with sources (and level) for a timeline or offset for one raw source.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_logs.py
   rule: result-prose
@@ -5258,11 +4748,6 @@ exceptions:
   rule: result-prose
   symbol: LogsManageTools._outcome
   expr: 'warnings.append(f''Could not read the statistics metadata back: {failure}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/tools_logs_manage.py
-  rule: result-prose
-  symbol: LogsManageTools._recorder_info
-  expr: 'warnings.append(f"Could not read recorder/info: {core_error_message(reply.get(''error''))}")'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_logs_manage.py
   rule: result-prose
@@ -5521,59 +5006,9 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_service.py
   rule: refusal
-  symbol: ServiceTools._run_bulk_selector
-  expr: create_validation_error('Selector mode requires action', parameter='action')
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: ServiceTools._run_bulk_selector
-  expr: create_validation_error(str(exc), parameter=exc.parameter)
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: ServiceTools._run_bulk_selector
-  expr: create_validation_error(str(exc), parameter=parameter)
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
   symbol: ServiceTools._validate_service_call_params
   expr: 'create_validation_error("ha_call_service cannot invoke services in the ''ha_mcp_tools'' domain. Use the dedicated MCP tool instead: ha_list_files, ha_read_file, ha_write_file, ha_delete_file, or ha_config_set_yaml.", parameter=''domain'')'
   reason: HA-MCP's own component services are served by its own tools.
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: ServiceTools.ha_bulk_control
-  expr: create_validation_error('Provide exactly one of operations or selector; both were given', parameter='selector')
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: ServiceTools.ha_bulk_control
-  expr: create_validation_error('Provide exactly one of operations or selector; neither was given', parameter='operations')
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: ServiceTools.ha_bulk_control
-  expr: create_validation_error(_selector_only_parameter_message(offending_parameter), parameter=offending_parameter)
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: _parse_bulk_operations
-  expr: 'create_validation_error(''Operations parameter must be a list'', parameter=''operations'', details=f''Received type: {type(parsed_operations).__name__}'')'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: _parse_bulk_operations
-  expr: 'create_validation_error(f''Invalid operations parameter: {exc}'', parameter=''operations'', invalid_json=True)'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: refusal
-  symbol: _reject_operations_group_member_conflicts
-  expr: 'create_validation_error(f"This operations batch targets a group/aggregate entity together with one or more of its own individual members: {detail}. Home Assistant applies the action to every member when the group entity is targeted, regardless of what else is listed separately -- a member row does not protect or exempt it from the group''s own action, and one absent from the batch entirely is not excluded by that absence either. Target ONLY the group, or ONLY the specific member(s) you want affected, never both in the same call.{selector_remedy}", parameter=''operations'')'
-  reason: 'HA-MCP safeguard: a batch never acts on a group and its own members at once.'
-- path: src/ha_mcp/tools/tools_service.py
-  rule: result-prose
-  symbol: ServiceTools._build_component_call_response
-  expr: '{''message'': f''Successfully executed {domain}.{service}''}'
-  reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/tools_service.py
   rule: result-prose
   symbol: ServiceTools._build_timeout_response
@@ -5589,16 +5024,6 @@ exceptions:
   symbol: ServiceTools._project_service_result
   expr: warnings.append("result_attribute_keys was ignored because 'attributes' is not in result_fields. Add 'attributes' to result_fields (or omit result_fields) to apply result_attribute_keys.")
   reason: Tells the caller which of the tool's own parameters were ignored.
-- path: src/ha_mcp/tools/tools_service.py
-  rule: result-prose
-  symbol: ServiceTools.ha_call_service
-  expr: '{''message'': f''Successfully executed {domain}.{service}''}'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_service.py
-  rule: string-list
-  symbol: <module>
-  expr: _PER_ROW_SELECTOR_ONLY_PARAMETERS = frozenset({'action', 'parameters', 'timeout_seconds', 'validate_first'})
-  reason: The tool's own parameter names.
 - path: src/ha_mcp/tools/tools_services.py
   rule: refusal
   symbol: ServiceDiscoveryTools.ha_list_services
@@ -5731,11 +5156,6 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_themes.py
   rule: result-prose
-  symbol: ThemesTools._list_themes
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Failed to list themes: {error_msg}'', context={''action'': ''list''})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_themes.py
-  rule: result-prose
   symbol: ThemesTools._set_engine_theme
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, "The engine account''s saved theme is no longer the value this restore expected, so it was not overwritten.", context={''action'': action, ''expected_current'': expected_current, ''actual_current'': guard_error.actual}, suggestions=[''Something else changed the theme since the '' + ''warning was emitted -- confirm the intended '' + ''value before retrying.'', ''Re-read it with ha_manage_theme('' + "action=''get_engine_theme'')."])'
   reason: HA-MCP's own report of what the tool did.
@@ -5783,11 +5203,6 @@ exceptions:
   rule: result-prose
   symbol: TodoTools._list_items
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''todo/item/list answered without an item list: {result}'', context={''entity_id'': entity_id})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/tools_todo.py
-  rule: result-prose
-  symbol: TodoTools._list_state
-  expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''Home Assistant has no todo list {entity_id}'', context={''entity_id'': entity_id}, suggestions=[''Use ha_get_todo() to find valid todo lists''])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_todo.py
   rule: result-prose
@@ -5866,11 +5281,6 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_traces.py
   rule: refusal
-  symbol: _entity_domain
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''Invalid entity_id format: {entity_id}'', details="Entity ID must start with ''automation.'' or ''script.''", context={''entity_id'': entity_id})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_traces.py
-  rule: refusal
   symbol: _resolve_trace_target
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''domain does not match entity_id'', context={''entity_id'': entity_id, ''domain'': domain})'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
@@ -5917,27 +5327,12 @@ exceptions:
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
   symbol: UpdateTools._validate_batch
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "'install' requires exactly one of entity_ids or categories.")
+  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'groups is install-only and is not combined with entity_ids.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
   symbol: UpdateTools._validate_batch
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "entity_ids must be ''update.'' entities.", context={''invalid_entity_ids'': invalid})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: refusal
-  symbol: UpdateTools._validate_batch
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''; ''.join(problems), context={''allowed_categories'': list(_INSTALL_ALL_CATEGORIES)})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: refusal
-  symbol: UpdateTools._validate_batch
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''version is install-only and needs entity_ids, not categories.'', context={''version'': version})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: refusal
-  symbol: UpdateTools._validate_batch
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"'{action}' requires entity_ids; categories is install-only.")
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
@@ -5978,22 +5373,12 @@ exceptions:
   rule: string-list
   symbol: <module>
   expr: _ACTIONS = ('list', 'get', 'refresh', 'install', 'skip', 'clear_skipped', 'set_channel', 'ignore_repair', 'unignore_repair', 'fix_repair')
-  reason: The tool's own actions and categories; core, os and supervisor are kept out of a bulk install (safeguard).
+  reason: The tool's own actions.
 - path: src/ha_mcp/tools/tools_updates.py
   rule: string-list
   symbol: <module>
   expr: _CORE_REFUSALS = frozenset({'home_assistant_error', 'service_validation_error'})
   reason: 'Core''s own error codes: routing on the code.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: string-list
-  symbol: <module>
-  expr: _INSTALL_ALL_CATEGORIES = ('addons', 'hacs', 'devices', 'other')
-  reason: The tool's own actions and categories; core, os and supervisor are kept out of a bulk install (safeguard).
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: string-list
-  symbol: <module>
-  expr: _PROTECTED_UPDATE_CATEGORIES = ('core', 'os', 'supervisor')
-  reason: The tool's own actions and categories; core, os and supervisor are kept out of a bulk install (safeguard).
 - path: src/ha_mcp/tools/tools_utility.py
   rule: refusal
   symbol: UtilityTools.eval_template
@@ -6145,11 +5530,6 @@ exceptions:
   expr: 'warnings.append(f''entity state unavailable: {err}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/trace_lookup.py
-  rule: refusal
-  symbol: _core_global_context
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''The context belongs to a {entry_domain} run, not a {domain} run'', context={''context_id'': context_id, ''domain'': domain}, suggestions=[''Omit domain to resolve the context across both domains'', ''Pass the matching domain for this context''])'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/trace_lookup.py
   rule: result-prose
   symbol: _raise_context_not_found
   expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f''No trace found for context: {context_id}'', context={''context_id'': context_id, ''domain'': domain, ''item_id'': item_id, ''scanned'': scanned}, suggestions=suggestions)'
@@ -6195,25 +5575,10 @@ exceptions:
   expr: 'warnings.append(f''The fix flow ended, but whether Home Assistant still holds the issue could not be read ({reason})'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/util_helpers.py
-  rule: result-prose
-  symbol: get_logger_levels
-  expr: 'warnings.append(''log levels unavailable: logger/log_info failed'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/util_helpers.py
-  rule: result-prose
-  symbol: get_logger_levels
-  expr: 'warnings.append(f''log levels unavailable: {exc}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/util_helpers.py
-  rule: result-prose
-  symbol: search_related
-  expr: 'warnings.append(f''related unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/util_helpers.py
-  rule: result-prose
-  symbol: search_related
-  expr: 'warnings.append(f''related unavailable: {reason}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+  rule: refusal
+  symbol: refuse_redacted_values
+  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, refusal.message, context=context, suggestions=refusal.suggestions)
+  reason: 'HA-MCP safeguard: placeholders from a redacted read never overwrite real values.'
 - path: src/ha_mcp/tools/util_helpers.py
   rule: string-list
   symbol: <module>

@@ -12,13 +12,17 @@ from pydantic import Field
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
+from ..client.exceptions import HomeAssistantCommandError
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION, parse_string_list_param
-from .component_devices import device_list_reply, fetch_device_via_component
+from .component_devices import device_list_rows, fetch_device_via_component
 from .config_helpers.registry import registry_refusal_hints, validate_registry_write_ids
+from .core_refusals import raise_core_refusal, raise_entity_refusal
 from .device_enrichment import (
+    enrich_device_page,
     enrich_matter_diagnostics,
+    enrich_mqtt_debug_info,
     enrich_zha_metrics,
     enrich_zwave_status,
 )
@@ -27,8 +31,8 @@ from .helpers import (
     clearable_value,
     exception_to_structured_error,
     log_tool_usage,
-    raise_core_refusal,
     raise_tool_error,
+    read_or_warn,
     register_tool_methods,
     validate_identifier_not_empty,
 )
@@ -42,9 +46,6 @@ def _process_device_domain(
     domain: str, value: str, ieee_address: str | None, is_z2m: bool
 ) -> tuple[str | None, bool]:
     """Return updated (ieee_address, is_z2m) for a single identifier domain."""
-    # ZHA: identifier is ["zha", "IEEE_ADDRESS"]
-    if domain == "zha":
-        return value, is_z2m
     # Z2M: identifier is ["mqtt", "zigbee2mqtt_0xIEEE"] or "zigbee2mqtt_bridge_0xIEEE"
     if domain == "mqtt" and "zigbee2mqtt" in value.lower():
         extracted = (
@@ -75,14 +76,16 @@ def _extract_zigbee_info(identifiers: list[Any]) -> tuple[str | None, bool]:
 def _first_ieee_from_connections(
     connections: list[Any], existing_ieee: str | None
 ) -> str | None:
-    """Return existing_ieee if already set; otherwise the first 'ieee' connection value, or None."""
+    """Return existing_ieee if already set; otherwise the address of the
+    device's ``zigbee`` connection, where Core records a Zigbee device's IEEE
+    (a ZHA group or child device has none), or None."""
     if not isinstance(connections, list) or existing_ieee:
         return existing_ieee
     for connection in connections:
         if (
             isinstance(connection, (list, tuple))
             and len(connection) >= 2
-            and connection[0] == "ieee"
+            and connection[0] == "zigbee"
         ):
             return str(connection[1])
     return existing_ieee
@@ -102,12 +105,13 @@ def _is_z2m_bridge(device: dict[str, Any]) -> bool:
 
 async def _entry_domains(client: Any) -> dict[str, str]:
     """Config-entry id → integration domain, the frontend's device-page lookup."""
-    result = await client.send_websocket_message({"type": "config_entries/get"})
-    if not result.get("success"):
+    try:
+        entries = await client.run_ws_command({"type": "config_entries/get"})
+    except HomeAssistantCommandError as refusal:
         # Without the domains every integration read would come back empty,
         # a negative answer the caller could not tell from a real one.
-        raise_core_refusal("Failed to read config entries", result)
-    return {e["entry_id"]: e["domain"] for e in result.get("result") or []}
+        raise_core_refusal("Failed to read config entries", refusal)
+    return {e["entry_id"]: e["domain"] for e in entries}
 
 
 # HA-MCP's response-size policy for a ``summary`` list, not a copy of a Core
@@ -156,16 +160,8 @@ def _get_device_info(
         device_info["ieee_address"] = ieee_address
     if is_z2m and not _is_z2m_bridge(device):
         # Core's ``name`` is the friendly name Zigbee2MQTT discovered the device
-        # with, and its topics use it; ``name_by_user`` stays in Home Assistant.
-        # The bridge publishes under ``<base_topic>/bridge/...``, not its name,
-        # so it gets no hint.
-        friendly_name = device.get("name")
-        device_info["friendly_name"] = friendly_name
-        device_info["mqtt_topic_hint"] = f"zigbee2mqtt/{friendly_name}/..."
-    if integration_type == "zha" and ieee_address:
-        device_info["zha_trigger_hint"] = (
-            f"Use ieee '{ieee_address}' for zha_event triggers"
-        )
+        # with; ``name_by_user`` stays in Home Assistant.
+        device_info["friendly_name"] = device.get("name")
     return device_info
 
 
@@ -190,45 +186,29 @@ def _build_entity_maps(
     return entity_to_device, device_to_entities
 
 
-async def _fetch_entity_rows(client: Any) -> list[dict[str, Any]]:
-    """Entity-registry rows for the device<->entity maps; tolerant ([] on failure).
+async def _fetch_entity_rows(client: Any, warnings: list[str]) -> list[dict[str, Any]]:
+    """Entity-registry rows for the device<->entity maps; a refused read is ``[]``
+    with the reason in ``warnings``.
 
     ``device_list`` carries no per-device entity join (only ``device_get`` does),
     so the full-detail list and the single-device legacy fallback still read the
-    whole ``config/entity_registry/list``. Entity-registry failure is non-fatal
-    (the caller just loses the entity list / hidden filter), matching the prior
-    concurrent-fetch behaviour.
+    whole ``config/entity_registry/list``. A lost connection propagates.
     """
-    entity_result = await client.send_websocket_message(
-        {"type": "config/entity_registry/list"}
+    rows: list[dict[str, Any]] = await read_or_warn(
+        client.run_ws_command({"type": "config/entity_registry/list"}),
+        [],
+        warnings,
+        "the devices' entities",
     )
-    return entity_result.get("result", []) if entity_result.get("success") else []
-
-
-async def _strict_entity_rows(client: Any) -> list[dict[str, Any]]:
-    """Full entity registry; a failed read raises with :func:`ws_failure_code`'s code.
-
-    The device-id resolver's fallback read. Unlike the tolerant
-    :func:`_fetch_entity_rows` (whose callers treat a missing entity list as a
-    non-fatal degrade), a failed read here MUST raise rather than collapse to
-    ``[]`` — otherwise the resolver would misreport a real entity as
-    ENTITY_NOT_FOUND when the read itself failed (a double transient failure:
-    the targeted ``get`` failed, then this fallback list failed too).
-    """
-    entity_result = await client.send_websocket_message(
-        {"type": "config/entity_registry/list"}
-    )
-    if not entity_result.get("success"):
-        raise_core_refusal("Failed to access entity registry", entity_result)
-    return list(entity_result.get("result", []))
+    return rows
 
 
 async def _device_rows(client: Any) -> list[dict[str, Any]]:
     """The whole device registry; a failed read raises Core's refusal."""
-    reply = await device_list_reply(client)
-    if not reply.get("success"):
-        raise_core_refusal("Failed to access device registry", reply)
-    return list(reply["result"])
+    try:
+        return await device_list_rows(client)
+    except HomeAssistantCommandError as refusal:
+        raise_core_refusal("Failed to access device registry", refusal)
 
 
 # HA core replies with this error code (ERR_NOT_FOUND) from
@@ -242,15 +222,16 @@ async def _resolve_device_id_via_legacy(client: Any, entity_id: str) -> str:
 
     The whole-registry scan :func:`_resolve_device_id_for_entity` replaced, kept as
     the fallback for a transient failure of the targeted read so a real entity is
-    never misreported as nonexistent. Uses the STRICT list read so a failure of
-    THIS fallback raises rather than returning an empty list that would itself
-    misreport the entity as ENTITY_NOT_FOUND. Raises ENTITY_NOT_FOUND only
-    when the read succeeds and the entity is absent or carries no device (the same
-    contract).
+    never misreported as nonexistent. A refusal of THIS read raises, unlike in
+    :func:`_fetch_entity_rows`: an empty list would itself misreport the entity
+    as ENTITY_NOT_FOUND. Raises ENTITY_NOT_FOUND only when the read succeeds and
+    the entity is absent or carries no device (the same contract).
     """
-    entity_to_device, _ = _build_entity_maps(
-        await _strict_entity_rows(client), need_full=False
-    )
+    try:
+        rows = await client.run_ws_command({"type": "config/entity_registry/list"})
+    except HomeAssistantCommandError as refusal:
+        raise_core_refusal("Failed to access entity registry", refusal)
+    entity_to_device, _ = _build_entity_maps(rows, need_full=False)
     device_id = entity_to_device.get(entity_id)
     if device_id:
         return device_id
@@ -269,23 +250,24 @@ async def _resolve_device_id_for_entity(client: Any, entity_id: str) -> str:
     """Resolve an entity_id to its device_id via a single native entity read.
 
     Uses HA's targeted ``config/entity_registry/get`` (one entity, no
-    whole-registry dump) rather than scanning the full entity registry. HA returns
-    ``success: false`` both for a genuinely unknown entity (error code
+    whole-registry dump) rather than scanning the full entity registry. HA refuses
+    the read both for a genuinely unknown entity (error code
     ``not_found``) AND for a transient failure, so the two are told apart by the
-    structured error code: ``not_found`` (or a successful read with no device)
-    raises ENTITY_NOT_FOUND — the same contract the old full-map lookup produced —
-    while any OTHER failure falls back to the legacy whole-registry read so a WS
+    structured error code: ``not_found`` is raised on as Core's refusal, a
+    successful read with no device as ENTITY_NOT_FOUND, while any OTHER failure
+    falls back to the legacy whole-registry read so a WS
     hiccup never misreports a real entity as nonexistent.
     """
-    result = await client.send_websocket_message(
-        {"type": "config/entity_registry/get", "entity_id": entity_id}
-    )
-    if result.get("success"):
-        device_id = (result.get("result") or {}).get("device_id")
-        if device_id:
-            return str(device_id)
-    elif result.get("error_code") != _ENTITY_NOT_FOUND_CODE:
-        return await _resolve_device_id_via_legacy(client, entity_id)
+    try:
+        entry = await client.run_ws_command(
+            {"type": "config/entity_registry/get", "entity_id": entity_id}
+        )
+        if entry["device_id"]:
+            return str(entry["device_id"])
+    except HomeAssistantCommandError as refusal:
+        if refusal.code != _ENTITY_NOT_FOUND_CODE:
+            return await _resolve_device_id_via_legacy(client, entity_id)
+        raise_entity_refusal("Failed to look up the device", refusal, entity_id)
     raise_tool_error(
         create_error_response(
             ErrorCode.ENTITY_NOT_FOUND,
@@ -298,7 +280,7 @@ async def _resolve_device_id_for_entity(client: Any, entity_id: str) -> str:
 
 
 async def _single_device_and_entities(
-    client: Any, device_id: str
+    client: Any, device_id: str, warnings: list[str]
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """(``all_devices``, ``device_to_entities``) for a single-device lookup.
 
@@ -319,7 +301,7 @@ async def _single_device_and_entities(
     # Device registry first, then entity registry: the #1297 error-contract
     # test pins the order.
     all_devices = await _device_rows(client)
-    all_entities = await _fetch_entity_rows(client)
+    all_entities = await _fetch_entity_rows(client, warnings)
     _, device_to_entities = _build_entity_maps(all_entities, need_full=True)
     return all_devices, device_to_entities
 
@@ -336,12 +318,13 @@ async def _raise_device_not_found(
         "available_device_ids": [d.get("id") for d in all_rows[:10] if d.get("id")],
     }
     suggestions = ["Use ha_get_device() to find valid device IDs"]
-    splits = await client.send_websocket_message(
-        {"type": "config/device_registry/list_composite_splits"}
-    )
-    if not splits.get("success"):
-        raise_core_refusal("Failed to read composite device splits", splits, context)
-    if split := splits["result"].get(device_id):
+    try:
+        splits = await client.run_ws_command(
+            {"type": "config/device_registry/list_composite_splits"}
+        )
+    except HomeAssistantCommandError as refusal:
+        raise_core_refusal("Failed to read composite device splits", refusal, context)
+    if split := splits.get(device_id):
         context.update(split)
         suggestions = [
             "Home Assistant split this device into one device per config entry: "
@@ -378,6 +361,12 @@ async def _lookup_device_for_remove(client: Any, device_id: str) -> dict[str, An
     return device
 
 
+_MQTT_DEBUG_HINT = (
+    "A single device lookup with detail_level='full' adds mqtt_debug_info: the MQTT "
+    "topics Home Assistant uses for the device, with their last messages."
+)
+
+
 async def _get_single_device_result(
     client: Any,
     device_id: str,
@@ -385,27 +374,39 @@ async def _get_single_device_result(
     all_devices: list[dict[str, Any]],
     device_to_entities: dict[str, list[dict[str, Any]]],
     domains: dict[str, str],
+    detail_level: Literal["summary", "full"],
+    warnings: list[str],
 ) -> dict[str, Any]:
-    """Return the full-detail single-device response dict."""
+    """Return the full-detail single-device response dict; ``warnings`` are the
+    ones the reads before it gave."""
     device = next((d for d in all_devices if d.get("id") == device_id), None)
     if not device:
         await _raise_device_not_found(client, device_id, all_devices)
 
     device_info = _get_device_info(device, domains)
     device_info["entities"] = device_to_entities.get(device_id, [])
-    warnings: list[str] = []
 
     # The device page's Linked devices card: devices of other config entries
     # sharing an identifier or connection (none for a child).
-    linked = await client.send_websocket_message(
-        {"type": "config/device_registry/list_linked_devices", "device_id": device_id}
-    )
-    if not linked.get("success"):
-        raise_core_refusal(
-            "Failed to read linked devices", linked, {"device_id": device_id}
+    try:
+        linked = await client.run_ws_command(
+            {
+                "type": "config/device_registry/list_linked_devices",
+                "device_id": device_id,
+            }
         )
-    device_info["linked_devices"] = linked["result"]["linked_devices"]
+    except HomeAssistantCommandError as refusal:
+        raise_core_refusal(
+            "Failed to read linked devices", refusal, {"device_id": device_id}
+        )
+    device_info["linked_devices"] = linked["linked_devices"]
+    await enrich_device_page(client, device_id, device_info, warnings)
 
+    # An HA-MCP bound on the response: Core keeps the last messages per entity and
+    # topic, tens of thousands of characters for one device.
+    mqtt = domains.get(device["config_entry_id"]) == "mqtt"
+    if mqtt and detail_level == "full":
+        await enrich_mqtt_debug_info(client, device_id, device_info, warnings)
     if device_info.get("integration_type") == "zha" and device_info.get("ieee_address"):
         await enrich_zha_metrics(client, device_info, warnings)
     if device_info.get("integration_type") == "zwave_js":
@@ -420,6 +421,8 @@ async def _get_single_device_result(
         "queried_by": "entity_id" if entity_id else "device_id",
         "queried_entity_id": entity_id,
     }
+    if mqtt and detail_level == "summary":
+        response["usage_hint"] = _MQTT_DEBUG_HINT
     if warnings:
         # Top-level list[str] per the response contract — never nested under
         # ``device``, where a caller reading the payload would miss it.
@@ -476,11 +479,12 @@ def _add_integration_hints(
                 "ieee_address": _extract_zigbee_info(bridge["identifiers"])[0],
             }
         result["usage_hint"] = (
-            "Use 'friendly_name' for MQTT topics: zigbee2mqtt/{friendly_name}/action"
+            f"A single device lookup returns its device triggers. {_MQTT_DEBUG_HINT}"
         )
     elif integration_lower == "zha":
         result["usage_hint"] = (
-            "Use 'ieee_address' for zha_event triggers in automations"
+            "A single device lookup returns ZHA's record of the device "
+            "(zha_device) and its device triggers."
         )
     elif integration_lower == "zwave_js":
         result["usage_hint"] = (
@@ -609,23 +613,22 @@ class RegistryTools:
             await validate_registry_write_ids(self._client, labels, None)
 
             logger.info(f"Updating device {device_id}: {', '.join(updates_made)}")
-            result = await self._client.send_websocket_message(message)
-
-            if not result.get("success"):
-                unknown = result.get("error_code") == "not_found"
+            try:
+                device_entry = await self._client.run_ws_command(message)
+            except HomeAssistantCommandError as refusal:
                 raise_core_refusal(
                     "Failed to update device",
-                    result,
+                    refusal,
                     {"device_id": device_id},
                     ["Verify the device_id exists using ha_get_device()"]
-                    if unknown
-                    else registry_refusal_hints(result),
+                    if refusal.code == "not_found"
+                    else registry_refusal_hints(refusal),
                 )
             return {
                 "success": True,
                 "device_id": device_id,
                 "updates": updates_made,
-                "device_entry": result.get("result"),
+                "device_entry": device_entry,
                 "message": f"Device updated: {', '.join(updates_made)}",
             }
 
@@ -718,8 +721,9 @@ class RegistryTools:
                     "(id, names, manufacturer, model, areas, disabled_by, parent "
                     "and via device) with integration and radio hints. 'full': "
                     "the whole registry row with the same hints, plus the "
-                    "device's entity-registry rows. List mode only; a "
-                    "single-device lookup ignores it."
+                    "device's entity-registry rows. A single-device lookup has "
+                    "all of these either way; 'full' adds an MQTT device's "
+                    "mqtt_debug_info."
                 ),
             ),
         ] = "summary",
@@ -739,8 +743,15 @@ class RegistryTools:
         **Single device lookup (Core's whole row, its entity rows and linked_devices):**
         - By device_id: ha_get_device(device_id="abc123")
         - By entity_id: ha_get_device(entity_id="light.living_room")
+        Also returns `related` (what uses the device: automations, scripts,
+        scenes, areas...) and `device_automations` (its device triggers,
+        conditions and actions), as the device page shows them.
 
-        **Zigbee:** integration="zha" or "zigbee2mqtt". Returns ieee_address, radio metrics.
+        **Zigbee:** integration="zha" or "zigbee2mqtt". Returns ieee_address; a single
+        lookup returns ZHA's record of the device (zha_device).
+        **MQTT / Zigbee2MQTT:** a single lookup with detail_level="full" returns
+        mqtt_debug_info, the topics Home Assistant uses for the device's entities
+        and triggers, with their last messages (often large).
         **Z-Wave:** integration="zwave_js". Single device lookup returns
         Z-Wave JS's node_id and node_status.
         **Matter:** integration="matter". Returns node_diagnostics (network type,
@@ -756,8 +767,9 @@ class RegistryTools:
                 # component device_get(include_entities) frame — no device- or
                 # entity-registry dump — or the full registries when no
                 # component answers.
+                warnings: list[str] = []
                 all_devices, device_to_entities = await _single_device_and_entities(
-                    self._client, device_id
+                    self._client, device_id, warnings
                 )
                 return await _get_single_device_result(
                     self._client,
@@ -766,6 +778,8 @@ class RegistryTools:
                     all_devices,
                     device_to_entities,
                     await _entry_domains(self._client),
+                    detail_level,
+                    warnings,
                 )
 
             # List mode: the device rows come from the component's device_list (or
@@ -773,10 +787,13 @@ class RegistryTools:
             # list (a bulk device->entity map, where one dump beats N joins) and
             # skipped for a summary list.
             need_full = detail_level == "full"
-            all_entities = await _fetch_entity_rows(self._client) if need_full else []
+            unread: list[str] = []
+            all_entities = (
+                await _fetch_entity_rows(self._client, unread) if need_full else []
+            )
             _, device_to_entities = _build_entity_maps(all_entities, need_full)
             all_devices = await _device_rows(self._client)
-            return _list_devices_result(
+            listed = _list_devices_result(
                 all_devices,
                 await _entry_domains(self._client),
                 device_to_entities,
@@ -787,6 +804,7 @@ class RegistryTools:
                 offset,
                 detail_level,
             )
+            return listed | ({"warnings": unread} if unread else {})
 
         except ToolError:
             raise
@@ -935,13 +953,14 @@ class RegistryTools:
                 suggestions=["Use ha_get_device() to find valid device IDs"],
             )
             device = await _lookup_device_for_remove(self._client, device_id)
-            result = await self._client.send_websocket_message(
-                {"type": "config/device_registry/remove", "device_id": device_id}
-            )
-            if not result.get("success"):
+            try:
+                await self._client.run_ws_command(
+                    {"type": "config/device_registry/remove", "device_id": device_id}
+                )
+            except HomeAssistantCommandError as refusal:
                 raise_core_refusal(
                     "Failed to remove device",
-                    result,
+                    refusal,
                     {"device_id": device_id},
                     [
                         "If the integration does not support removing devices, "

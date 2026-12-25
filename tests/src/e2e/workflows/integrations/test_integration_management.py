@@ -265,7 +265,7 @@ class TestIntegrationManagement:
         formats the step through the component), and the flow stays open to
         correct it.
         """
-        translations = await ha_client.send_websocket_message(
+        translations = await ha_client.run_ws_command(
             {
                 "type": "frontend/get_translations",
                 "language": "en",
@@ -273,7 +273,7 @@ class TestIntegrationManagement:
                 "integration": ["filesize"],
             }
         )
-        expected = translations["result"]["resources"][
+        expected = translations["resources"][
             "component.filesize.config.error.not_valid"
         ]
 
@@ -305,7 +305,7 @@ class TestIntegrationManagement:
         description and option labels the HA dialog shows, read here from
         Core's own translations, where Core's own flow tool formats it
         (through the component); Core's raw REST step lists the options."""
-        translations = await ha_client.send_websocket_message(
+        translations = await ha_client.run_ws_command(
             {
                 "type": "frontend/get_translations",
                 "language": "en",
@@ -313,7 +313,7 @@ class TestIntegrationManagement:
                 "integration": ["group"],
             }
         )
-        resources = translations["result"]["resources"]
+        resources = translations["resources"]
         prefix = "component.group.config.step.user."
 
         flow_id = None
@@ -478,9 +478,8 @@ class TestIntegrationManagement:
 
         Source path: confirm_bool=True bypasses the confirm guard;
         delete_config_entry() reaches the HA REST API which returns 404
-        (HomeAssistantAPIError); _delete_direct_entry catches the 404
-        and raises RESOURCE_NOT_FOUND. Non-404 API errors surface as
-        different structured tool errors via exception_to_structured_error.
+        (HomeAssistantAPIError), and exception_to_structured_error maps
+        each status to its structured tool error.
         """
         data = await safe_call_tool(
             mcp_client,
@@ -511,7 +510,7 @@ class TestIntegrationManagement:
     ):
         """A reconfigure call without config opens the flow and returns its
         form; the entry stays untouched until a call answers it."""
-        translations = await ha_client.send_websocket_message(
+        translations = await ha_client.run_ws_command(
             {
                 "type": "frontend/get_translations",
                 "language": "en",
@@ -519,7 +518,7 @@ class TestIntegrationManagement:
                 "integration": ["filesize"],
             }
         )
-        file_path_label = translations["result"]["resources"][
+        file_path_label = translations["resources"][
             "component.filesize.config.step.reconfigure.data.file_path"
         ]
         flow_id = None

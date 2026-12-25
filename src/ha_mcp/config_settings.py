@@ -571,10 +571,12 @@ class Settings(BaseSettings):
         Field(False, alias="REDACT_SECRETS")
     )
 
-    # App option names to redact like ``format: password`` fields, for apps
-    # whose schema ships a secret as a plain string (#2843). Format: see
-    # ``redaction._listed_entries``. Consulted only while ``redact_secrets``
-    # is on; the UI nests it under that toggle. Restart-required because the
+    # Names to redact: app options to treat like ``format: password`` fields
+    # (#2843) and, despite the setting's name, fields of any tool response
+    # (#3498). Format: see
+    # ``redaction._listed_entries``. Redacts only while ``redact_secrets``
+    # is on (the write refusal: whenever a field is listed); the UI nests it
+    # under that toggle. Restart-required because the
     # app reads its options only at start, though other installs apply it live.
     redact_app_option_keys: Annotated[
         str,
@@ -624,7 +626,7 @@ class Settings(BaseSettings):
     ] = Field(True, alias="ENABLE_MANDATORY_BPS")
 
     # Strict best-practices gate (issue #1779) — child flag of
-    # ``enable_mandatory_bps``. When effective, the six write tools are
+    # ``enable_mandatory_bps``. When effective, the gated tools are
     # HARD-BLOCKED unless the call carries the acknowledgment key that is
     # published only inside the best-practices skill content served by
     # ``ha_get_skill_guide`` (modeled on the Hubitat MCP acknowledgment
@@ -636,6 +638,20 @@ class Settings(BaseSettings):
     enable_strict_mandatory_bps: Annotated[
         bool, Setting(surface="feature", app=_ALL_FLAVORS)
     ] = Field(True, alias="ENABLE_STRICT_MANDATORY_BPS")
+
+    # Tools the operator took out of the strict gate (#3517), comma-separated.
+    # It holds the opt-outs, not the gated tools, so a tool the gate covers
+    # later starts gated. The UI nests it under strict mode as a checklist of
+    # ``strict_bps.STRICT_BPS_GATED_TOOLS``.
+    strict_bps_ungated_tools: Annotated[
+        str,
+        Setting(
+            surface="advanced",
+            section="strict_bps",
+            app=_ALL_FLAVORS,
+            restart_required=True,
+        ),
+    ] = Field("", alias="STRICT_BPS_UNGATED_TOOLS")
 
     # Managed YAML config editing — allows ha_config_set_yaml to add,
     # replace, or remove top-level keys in configuration.yaml and package

@@ -15,6 +15,7 @@ from ha_mcp._vendor.fastmcp.tools import tool
 
 from ..client.exceptions import NO_ANSWER_ERRORS
 from ..client.rest_client import (
+    HomeAssistantCommandError,
     HomeAssistantCommandNotSent,
     HomeAssistantError,
 )
@@ -23,7 +24,6 @@ from ..errors import (
     create_entity_not_found_error,
     create_error_response,
 )
-from ..redaction_configs import default_code_redacted
 from ..utils.registry_update_lock import registry_update_locks
 from .auto_backup import back_up_entities, with_auto_backup
 from .coercion import JSON_STRING_COERCION
@@ -32,6 +32,12 @@ from .component_api import ComponentDiscoveryError
 from .config_helpers.registry import (
     registry_refusal_hints,
     validate_registry_write_ids,
+)
+from .core_refusals import (
+    failure_text,
+    later_write_warning,
+    raise_core_refusal,
+    raise_entity_refusal,
 )
 from .entity_bulk_update import bulk_update_entities
 from .entity_expose_batch import (
@@ -47,6 +53,12 @@ from .entity_exposure import (
     unregistered_lookup,
     unregistered_row,
 )
+from .entity_options import (
+    apply_options_updates,
+    check_options,
+    read_options_back,
+    write_sensor_options,
+)
 from .entity_param_parsing import (
     _parse_aliases_param,
     _parse_categories_param,
@@ -57,7 +69,6 @@ from .entity_param_parsing import (
 )
 from .entity_registry_reads import (
     NotInRegistry,
-    _extract_ws_error,
     read_enrichment,
     resolve_by_unique_id,
 )
@@ -73,15 +84,12 @@ from .entity_update_fields import (
     build_state_tag_fields,
     ensure_use_device_name_allowed,
     reject_name_with_use_device_name,
-    reject_unusable_options,
 )
 from .helpers import (
     WHITESPACE_CLEARS_NOTE,
     clearable_value,
     exception_to_structured_error,
     log_tool_usage,
-    raise_core_refusal,
-    raise_entity_refusal,
     raise_tool_error,
     register_tool_methods,
     validate_identifier_not_empty,
@@ -251,14 +259,15 @@ class EntityTools:
             "entity_id": entity_id,
         }
         # An entity Core does not know is the answer raised below, not a failure to log.
-        result = await self._client.send_websocket_message(
-            get_msg, expected_error_codes=frozenset({"not_found"})
-        )
-        if not result.get("success"):
-            raise_entity_refusal(
-                f"Failed to get current labels for {entity_id}", result, entity_id
+        try:
+            entry = await self._client.run_ws_command(
+                get_msg, expected_error_codes=frozenset({"not_found"})
             )
-        labels: list[str] = (result.get("result") or {}).get("labels") or []
+        except HomeAssistantCommandError as refusal:
+            raise_entity_refusal(
+                f"Failed to get current labels for {entity_id}", refusal, entity_id
+            )
+        labels: list[str] = entry.get("labels") or []
         return labels
 
     async def _get_entity_aliases(self, entity_id: str) -> list[str | None]:
@@ -268,14 +277,15 @@ class EntityTools:
             "entity_id": entity_id,
         }
         # An entity Core does not know is the answer raised below, not a failure to log.
-        result = await self._client.send_websocket_message(
-            get_msg, expected_error_codes=frozenset({"not_found"})
-        )
-        if not result.get("success"):
-            raise_entity_refusal(
-                f"Failed to get current aliases for {entity_id}", result, entity_id
+        try:
+            entry = await self._client.run_ws_command(
+                get_msg, expected_error_codes=frozenset({"not_found"})
             )
-        aliases: list[str | None] = (result.get("result") or {}).get("aliases") or []
+        except HomeAssistantCommandError as refusal:
+            raise_entity_refusal(
+                f"Failed to get current aliases for {entity_id}", refusal, entity_id
+            )
+        aliases: list[str | None] = entry.get("aliases") or []
         return aliases
 
     async def _resolve_final_aliases(
@@ -328,111 +338,44 @@ class EntityTools:
         message: dict[str, Any],
         updates_made: list[str],
         new_entity_id: str | None,
+        written: dict[str, dict[str, Any]],
     ) -> tuple[str, dict[str, Any], bool]:
         """Send entity registry update. Returns (effective_entity_id, core_result, has_registry_updates).
 
         ``core_result`` is Core's reply: ``entity_entry`` plus, when the update
         enabled the entity, ``require_restart`` or ``reload_delay``. An update
         sent without an answer may have been written: its error says so with
-        ``write_outcome_unknown``.
+        ``write_outcome_unknown``. ``written`` are the options already saved.
         """
         has_registry_updates = len(message) > 2  # more than just type + entity_id
         core_result: dict[str, Any] = {}
+        saved = {"partial": True, "options_succeeded": written} if written else {}
 
         if has_registry_updates:
             logger.info(
                 f"Updating entity registry for {entity_id}: {', '.join(updates_made)}"
             )
             try:
-                result = await self._client.send_websocket_message(message)
+                core_result = await self._client.run_ws_command(message)
+            except HomeAssistantCommandError as refusal:
+                raise_entity_refusal(
+                    "Failed to update entity",
+                    refusal,
+                    entity_id,
+                    registry_refusal_hints(refusal),
+                    context=saved,
+                )
             except NO_ANSWER_ERRORS as exc:
-                context: dict[str, Any] = {"entity_id": entity_id}
+                context: dict[str, Any] = {"entity_id": entity_id, **saved}
                 if not isinstance(exc, HomeAssistantCommandNotSent):
                     context["write_outcome_unknown"] = True
                 exception_to_structured_error(exc, context=context)
-
-            if not result.get("success"):
-                hints = registry_refusal_hints(result)
-                raise_entity_refusal(
-                    "Failed to update entity", result, entity_id, hints
-                )
-
-            core_result = dict(result.get("result") or {})
 
             # If entity was renamed, update entity_id for subsequent operations
             if new_entity_id:
                 entity_id = new_entity_id
 
         return entity_id, core_result, has_registry_updates
-
-    async def _apply_options_updates(
-        self,
-        entity_id: str,
-        parsed_options: dict[str, dict[str, Any]] | None,
-        entity_entry: dict[str, Any],
-        has_registry_updates: bool,
-        updates_made: list[str],
-        include_entity_entry: bool,
-    ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
-        """Apply per-domain options updates. Returns (entity_entry, options_succeeded).
-
-        Per-domain options updates: HA's WS schema requires `options_domain`
-        and `options` to be sent paired one domain per call (the API takes a
-        single domain's sub-dict). An agent-supplied {domain: {...}, ...} is
-        therefore split into one registry update per domain.
-        """
-        options_succeeded: dict[str, dict[str, Any]] = {}
-        if not parsed_options:
-            return entity_entry, options_succeeded
-
-        for opts_domain, opts_sub in parsed_options.items():
-            opts_msg: dict[str, Any] = {
-                "type": "config/entity_registry/update",
-                "entity_id": entity_id,
-                "options_domain": opts_domain,
-                "options": opts_sub,
-            }
-            opts_result = await self._client.send_websocket_message(opts_msg)
-            if not opts_result.get("success"):
-                partial = bool(options_succeeded) or has_registry_updates
-                msg_prefix = (
-                    "Partially updated entity; failed updating options for"
-                    if partial
-                    else "Failed to update options for"
-                )
-                # `options_succeeded` is the structured retriable form
-                # (agent can re-feed it minus the failing domain).
-                # `updates_applied` is the human-readable prose list
-                # including non-options updates (name=, icon=, etc.).
-                # Both are surfaced — they serve different consumers.
-                options_failure_context: dict[str, Any] = {
-                    "entity_id": entity_id,
-                    "options_domain": opts_domain,
-                    "partial": partial,
-                    "options_succeeded": options_succeeded,
-                    "updates_applied": list(updates_made),
-                }
-                # Only include entity_entry when something actually mutated
-                # and the reply carries entries, as for an exposure failure.
-                if partial and include_entity_entry:
-                    options_failure_context["entity_entry"] = entity_entry
-                raise_core_refusal(
-                    f"{msg_prefix} domain '{opts_domain}'",
-                    opts_result,
-                    options_failure_context,
-                )
-            # HA returns the cumulative entity_entry on each per-domain
-            # call, so last-call-wins reassignment leaves the final loop
-            # iteration carrying the full state.
-            entity_entry = (opts_result.get("result") or {}).get(
-                "entity_entry", entity_entry
-            )
-            options_succeeded[opts_domain] = opts_sub
-            updates_made.append(
-                f"options[{opts_domain}]={default_code_redacted(opts_sub)}"
-            )
-
-        return entity_entry, options_succeeded
 
     async def _apply_device_rename(
         self,
@@ -462,17 +405,16 @@ class EntityTools:
             "device_id": device_id,
             "name_by_user": new_device_name,
         }
-        device_result = await self._client.send_websocket_message(device_msg)
-        if device_result.get("success"):
-            device_rename_result = {"success": True, "device_id": device_id}
-        else:
-            device_rename_result = {
+        try:
+            await self._client.run_ws_command(device_msg)
+        except (HomeAssistantCommandError, *NO_ANSWER_ERRORS) as failure:
+            return {
                 "warnings": [
-                    f"Entity updated but device rename failed: {_extract_ws_error(device_result)}"
+                    later_write_warning("Entity updated", "device rename", failure)
                 ],
                 "device_id": device_id,
-            }
-        return device_rename_result, entity_entry
+            }, entity_entry
+        return {"success": True, "device_id": device_id}, entity_entry
 
     def _build_expose_failure_context(
         self,
@@ -580,7 +522,7 @@ class EntityTools:
             error_msg, failure, changed_now = await expose_write(
                 self._client, assistants, [target], should_expose
             )
-            if error_msg is not None:
+            if error_msg is not None and failure is not None:
                 context = self._build_expose_failure_context(
                     entity_id,
                     entry if refetch else None,
@@ -609,16 +551,13 @@ class EntityTools:
         # the post-exposure state. The exposure already committed: a failed
         # refresh keeps the pre-exposure entry and says so.
         try:
-            get_result = await self._client.send_websocket_message(
+            refreshed = await self._client.run_ws_command(
                 {"type": "config/entity_registry/get", "entity_id": target}
             )
         except HomeAssistantError as exc:
-            get_result = {"success": False, "error": str(exc)}
-        if get_result.get("success"):
-            return exposure_result, get_result.get("result") or {}, None
-        warning = refresh_warning(entity_id, _extract_ws_error(get_result))
-        logger.warning(warning)
-        return exposure_result, entry, warning
+            logger.warning(warning := refresh_warning(entity_id, failure_text(exc)))
+            return exposure_result, entry, warning
+        return exposure_result, refreshed, None
 
     def _build_entity_response(
         self,
@@ -788,9 +727,7 @@ class EntityTools:
             # Save original entity_id before potential rename
             original_entity_id = entity_id
 
-            option_warnings = await reject_unusable_options(
-                self._client, entity_id, parsed_options, self._fetch_entity
-            )
+            unread, save = await check_options(self._client, entity_id, parsed_options)
             # Issue #2159: validate cross-registry references immediately before
             # the write — the narrowest window against a concurrent registry
             # deletion.
@@ -804,24 +741,35 @@ class EntityTools:
                 parsed_categories,
             )
 
+            written, sensor_entry = await write_sensor_options(
+                self._client, entity_id, parsed_options, updates_made
+            )
             # Phase 3: Send entity registry update (covers all fields except expose_to)
             (
                 entity_id,
                 core_result,
                 registry_updated,
             ) = await self._execute_registry_update(
-                entity_id, message, updates_made, new_entity_id
+                entity_id, message, updates_made, new_entity_id, written
             )
-            entity_entry = core_result.pop("entity_entry", {})
+            entity_entry = core_result.pop("entity_entry", sensor_entry)
 
             # Phase 4: Per-domain options; Phases 3-6 run under one hold of the lock
-            entity_entry, options_succeeded = await self._apply_options_updates(
+            entity_entry, options_succeeded = await apply_options_updates(
+                self._client,
                 entity_id,
                 parsed_options,
                 entity_entry,
                 registry_updated,
                 updates_made,
-                include_entity_entry=include_entity_entry,
+                include_entity_entry,
+                save,
+                written,
+            )
+            core_result |= await read_options_back(
+                self._client,
+                entity_id,
+                {d: v for d, v in unread.items() if d not in written},
             )
 
             # Phase 5: Device rename
@@ -862,7 +810,7 @@ class EntityTools:
             new_entity_id,
             exposure_result,
             device_rename_result,
-            [*option_warnings, *filter(None, (device_name_warning, exposure_warning))],
+            [w for w in (device_name_warning, exposure_warning) if w],
             core_result,
         )
         if not include_entity_entry:
@@ -876,20 +824,19 @@ class EntityTools:
             "entity_id": eid,
         }
         # Not in the registry is an answer here, not a failure to log.
-        result = await self._client.send_websocket_message(
-            message, expected_error_codes=frozenset({"not_found"})
-        )
-
-        if not result.get("success"):
-            if result.get("error_code") == "not_found":
-                raise NotInRegistry(_extract_ws_error(result))
+        try:
+            entry: dict[str, Any] = await self._client.run_ws_command(
+                message, expected_error_codes=frozenset({"not_found"})
+            )
+        except HomeAssistantCommandError as refusal:
+            if refusal.code == "not_found":
+                raise NotInRegistry(str(refusal)) from refusal
             raise_core_refusal(
                 f"Reading the registry entry of {eid} failed",
-                result,
+                refusal,
                 {"entity_id": eid},
             )
-
-        return result.get("result") or {}
+        return entry
 
     @tool(
         name="ha_set_entity",
@@ -978,13 +925,15 @@ class EntityTools:
                 description=(
                     "Per-domain entity registry options (e.g. sensor 'display_precision', "
                     "weather 'temperature_unit'). Pass a dict mapping domain to a sub-dict, "
-                    'e.g. {"sensor": {"display_precision": 2}}. A sensor or '
-                    "number 'unit_of_measurement' and a weather unit must be one Home "
-                    "Assistant offers for the entity; others are refused with the units it "
-                    "offers. "
-                    "For 'Show As' use device_class; for "
-                    "voice-assistant exposure use expose_to, not "
-                    "options.<assistant>.should_expose."
+                    'e.g. {"sensor": {"display_precision": 2}}. The other options of the '
+                    "domain are kept, null clears one and {} clears them all; a value the "
+                    "UI does not offer is refused with the ones it does. Without the "
+                    "ha_mcp_tools component the dict replaces them all, unchecked. One "
+                    "stored unchecked that "
+                    "the entity does not use is in options_not_applied with what it "
+                    "shows; options_not_checked names those nothing could confirm. "
+                    "For 'Show As' use device_class; for voice-assistant exposure use "
+                    "expose_to, not options.<assistant>.should_expose."
                 ),
                 default=None,
             ),
@@ -1701,28 +1650,13 @@ class EntityTools:
                     "Use ha_search() to find valid entity IDs",
                 ],
             )
-            result, notes = await remove_registry_entry(self._client, entity_id)
-
-            if not result.get("success"):
-                if result.get("error_code") == "not_found":
-                    raise_tool_error(
-                        create_error_response(
-                            ErrorCode.ENTITY_NOT_FOUND,
-                            f"Entity '{entity_id}' not found in registry",
-                            context={
-                                "entity_id": entity_id,
-                                "ha_error_code": "not_found",
-                            },
-                            suggestions=[
-                                "Use ha_search() to find valid entity IDs",
-                                "The entity may have already been removed",
-                            ],
-                        )
-                    )
-                raise_core_refusal(
+            try:
+                notes = await remove_registry_entry(self._client, entity_id)
+            except HomeAssistantCommandError as refusal:
+                raise_entity_refusal(
                     f"Failed to remove entity '{entity_id}'",
-                    result,
-                    {"entity_id": entity_id},
+                    refusal,
+                    entity_id,
                     ["Check HA logs for details on why the removal was rejected"],
                 )
 
