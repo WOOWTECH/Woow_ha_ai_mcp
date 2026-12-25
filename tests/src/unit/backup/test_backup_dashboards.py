@@ -19,7 +19,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
 import ha_mcp.backup_manager as bm
-from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantError
+from ha_mcp.client.rest_client import (
+    HomeAssistantClient,
+    HomeAssistantCommandError,
+    HomeAssistantError,
+)
+from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 
 from .._backup_core import HEADER
 from .._backup_core import backup_settings as backup_settings
@@ -56,9 +61,7 @@ async def migrated_manager(
 
 async def ws_ok(client: HomeAssistantClient, message: dict[str, Any]) -> Any:
     """Send ``message`` to Core and return its result, which it must accept."""
-    reply = await client.send_websocket_message(message)
-    assert reply["success"], reply
-    return reply.get("result")
+    return await client.run_ws_command(message)
 
 
 async def add_dashboard(
@@ -107,12 +110,12 @@ async def stored_config(
     message: dict[str, Any] = {"type": "lovelace/config", "force": True}
     if url_path is not None:
         message["url_path"] = url_path
-    reply = await client.send_websocket_message(message)
-    if reply["success"]:
-        config: dict[str, Any] = reply["result"]
-        return config
-    assert reply["error_code"] == "config_not_found", reply
-    return None
+    try:
+        config: dict[str, Any] = await client.run_ws_command(message)
+    except HomeAssistantCommandError as refusal:
+        assert refusal.code == "config_not_found", refusal
+        return None
+    return config
 
 
 def rewrite_snapshot(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
@@ -518,3 +521,27 @@ async def test_a_settings_snapshot_holding_a_bare_body_is_refused(
         await dashboard_manager.restore_snapshot(path.name, take_safety_backup=False)
 
     assert excinfo.value.outcome["reason"] == "invalid_snapshot"
+
+
+async def test_the_set_tool_backs_up_the_dashboard_it_changes(
+    core_client: HomeAssistantClient, dashboard_manager: bm.BackupManager
+) -> None:
+    """``floor_plan`` is the internal id of ``floor-plan`` and a path of its own:
+    its edit was backed up as ``floor-plan``. Creating it has nothing to back up."""
+    set_dashboard = DashboardConfigTools(core_client).ha_config_set_dashboard
+    await add_dashboard(core_client, "floor-plan")
+
+    created = await set_dashboard(
+        url_path="floor_plan", title="Plan", allow_single_word=True
+    )
+    assert created["action"] == "create"
+    assert dashboard_manager.list_snapshots() == []
+
+    for fields in ({"allow_single_word": True}, {}):
+        result = await set_dashboard(url_path="floor_plan", title="New", **fields)
+        assert (result["action"], result["url_path"]) == ("update", "floor_plan")
+    snapshots = dashboard_manager.list_snapshots()
+    assert len(snapshots) == 2
+    for snapshot in snapshots:
+        payload = dashboard_manager.read_snapshot(snapshot["name"])
+        assert payload["config"]["dashboard"]["url_path"] == "floor_plan"

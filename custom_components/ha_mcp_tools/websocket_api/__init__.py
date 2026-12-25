@@ -15,9 +15,10 @@ server uses them only when the component's version equals its own.
   windows beyond the advisory limit.
 * ``ha_mcp_tools/hidden_entities`` — the entity_ids a visibility filter hides,
   resolved as the search does, for the reads the server filters itself.
-* ``ha_mcp_tools/exposure_settings`` and ``ha_mcp_tools/sensor_option_check`` —
-  Core's assistants and stored exposure settings, and the checks of Core's own
-  settings tool on a sensor's options. See ``entity_settings.py``.
+* ``ha_mcp_tools/exposure_settings``, ``ha_mcp_tools/sensor_options`` and
+  ``ha_mcp_tools/ui_option_check`` — Core's assistants and stored exposure
+  settings, a sensor's options written by Core's own settings tool, and what the
+  UI's entity settings offer for another domain's. See ``entity_settings.py``.
 * ``ha_mcp_tools/overview`` — returns in one call the in-process reads
   ``ha_get_overview`` assembles: Core's states, the service names, and the entity and
   area registry rows, each entity with the name and area Core resolves.
@@ -49,6 +50,11 @@ server uses them only when the component's version equals its own.
   template blueprint, the domains Core keeps blueprint stores for, and a
   blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
   already resolved, unlike ``blueprint_get``). See ``blueprint_checks.py``.
+* ``ha_mcp_tools/blueprint_take_control`` — the config the UI's "Take control"
+  leaves in the installed frontend's automation or script editor. See
+  ``blueprint_take_control.py``.
+* ``ha_mcp_tools/config_entry_lookup`` — Core's own lookup of a config entry by
+  ``<domain>:<id>``; see ``flow_step.py``.
 * ``ha_mcp_tools/device_get`` — one device registry entry by id
   (``{device: <DeviceEntry.dict_repr> | None}``), so a single-device lookup no
   longer pulls the entire device registry. The body is core's
@@ -136,7 +142,12 @@ server uses them only when the component's version equals its own.
 * ``ha_mcp_tools/update_entities`` — every update state, restored ones
   included, with its integration, the names of its ``UpdateEntityFeature``
   flags and, for a loaded hassio entity, the kind its Core class gives it,
-  which no state or REST answer carries. See ``update_entities.py``.
+  which no state or REST answer carries; with ``page``, also the
+  Updates page of those states as the installed frontend lists and groups
+  them. See ``update_entities.py`` and ``updates_page.py``.
+* ``ha_mcp_tools/update_installs`` — what the frontend's update dialog sends
+  to install each given update, with its backup toggle as it loads or as
+  ``backup`` switches it. See ``updates_page.py``.
 * ``ha_mcp_tools/config_file_items`` — the scripts, scenes and automations
   whose definition draws on a given config file, from the configuration loaded
   the way Core loads it. See ``config_file_items.py``.
@@ -171,6 +182,9 @@ server uses them only when the component's version equals its own.
   the Statistics tab's issue text and the title, text and fixes of the
   statistics dialog the Repairs page opens, from the installed build. Read
   only. See ``statistics_issues.py``.
+* ``ha_mcp_tools/theme_values`` — Core's theme name for "no theme", which
+  ``frontend.set_theme`` takes and no Core command names. Read only. See
+  ``theme_values.py``.
 * ``ha_mcp_tools/config_entry_health`` — each config entry's health as the
   integration health dialog rates it, computed by the installed frontend's own
   function on the entry, its registry rows and states and the Repairs, system
@@ -216,41 +230,12 @@ server uses them only when the component's version equals its own.
   event type travels in the message body, so Core accepts the same names its
   WebSocket ``fire_event`` command does; the server keeps ``state_changed`` on
   its REST path because ``APIEventView`` rebuilds that payload's state dicts.
-* ``ha_mcp_tools/call_service`` — the FIRST write command. Fires exactly one
-  ``hass.services.async_call`` in-process and returns the REAL pre→post state
-  transition for the target ``entity_ids`` — event-confirmed via an
-  ``EVENT_STATE_CHANGED`` listener registered BEFORE the dispatch (closing the
-  fast-entity race). The server's optional ``expected_state`` hint governs only WHEN
-  the confirming state is settled — the waiter confirms on reaching it (skipping a
-  multi-phase service's intermediate states and attribute-only noise) and immediate-
-  matches an idempotent no-op — but the RETURNED transition is always the real
-  observed one, never the hint. All awaiting work (the dispatch, the immediate-match,
-  the bounded confirmation wait) runs in :func:`_call_service`. A component-side
-  domain block refuses ``domain == "ha_mcp_tools"`` (case/whitespace-normalized)
-  BEFORE any ``has_service``/dispatch, independent of (and in addition to) the
-  server-side guard — so this second write path can NEVER be turned into an
-  in-process invoker of the admin-gated ``ha_mcp_tools.*`` services
-  (``get_caller_token`` → arbitrary config-dir file/YAML writes). A confirmation
-  timeout is reported as ``partial`` (``success`` still holds); a failure BEFORE
-  the dispatch raises, a failure AFTER it does not (the call already landed).
-  A call asking for a response also returns ``changed_states``, every state
-  written under the call's context (Core's REST call lists the same) followed
-  by each target's state that is none of them, and a response Core rejects after the service ran comes back as ``response_error``.
-  A ``HomeAssistantError`` such a call raises comes back as ``service_error``
-  (``translation_key``, ``message``): it may have run.
-* ``ha_mcp_tools/bulk_call_service`` — the BATCH write command (D5a). One frame
-  runs the D1 ``ha_mcp_tools`` domain block for EVERY operation FIRST, before any
-  dispatch or listener: a batch is fail-closed — one refused op raises the whole
-  frame and NOTHING dispatches, so no partial batch can smuggle a
-  ``ha_mcp_tools.*`` (or unknown-service) op past the guard. It then registers ALL
-  confirmation listeners in one synchronous pass BEFORE any dispatch
-  (register-before-fire is trivially correct for the batch), fires the operations
-  (``parallel`` by default, or sequentially), and waits on ONE shared deadline for
-  every op's transition. A per-op ``async_call`` failure under ``parallel`` is
-  captured on that op's result (``error`` + ``dispatched: false``) WITHOUT aborting
-  the others; a post-dispatch confirmation timeout is ``partial``, never a failure.
-  The batch handler reuses the single
-  ``call_service`` guard / transition / diff helpers.
+* ``ha_mcp_tools/call_action`` — runs an action through Core's
+  ``homeassistant__call_action`` tool and returns Core's answer with the states
+  of what it reached, the entities its target holds and those that did not
+  report in time. It refuses the ``ha_mcp_tools`` domain, leaves the ``hidden``
+  entities out of a target, and does not run a call whose target spares a member
+  of a group it also targets. See ``call_service.py``.
 * ``ha_mcp_tools/template_diagnose`` — renders a template in-process and reports
   the stage (``compile`` / ``render`` / ``timeout`` / ``none``) and, for a
   failure, the error with the template ``line`` and ``source_line`` it points
@@ -367,7 +352,9 @@ from .. import (
     app_details,
     app_ingress,
     automation_config,
+    backup_agents,
     blueprint_checks,
+    blueprint_take_control,
     config_entry_health,
     config_file_items,
     config_keys,
@@ -395,14 +382,15 @@ from .. import (
     statistics_issues,
     supervisor_log,
     system_log_entries,
+    theme_values,
     todo_items,
     update_entities,
+    updates_page,
     yaml_settings,
 )
 from ..component_command import ComponentCommand
 from ..const import COMPONENT_VERSION
 from . import (
-    bulk,
     call_event,
     call_service,
     config_entries,
@@ -427,8 +415,9 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     app_details,
     app_ingress,
     automation_config,
+    backup_agents,
     blueprint_checks,
-    bulk,
+    blueprint_take_control,
     call_event,
     call_service,
     config_entries,
@@ -468,9 +457,11 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     supervisor_log,
     system,
     system_log_entries,
+    theme_values,
     todo_items,
     trace_context,
     update_entities,
+    updates_page,
     yaml_settings,
 )
 

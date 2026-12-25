@@ -80,7 +80,7 @@ def _answers_lost(client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch) 
     """From now on the client's WebSocket messages get no answer."""
     monkeypatch.setattr(
         client,
-        "send_websocket_message",
+        "run_ws_command",
         AsyncMock(side_effect=HomeAssistantConnectionError("connection lost")),
     )
 
@@ -89,7 +89,7 @@ def _sends_lost(client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch) ->
     """From now on the client cannot send its WebSocket messages."""
     monkeypatch.setattr(
         client,
-        "send_websocket_message",
+        "run_ws_command",
         AsyncMock(side_effect=HomeAssistantCommandNotSent("connection lost")),
     )
 
@@ -628,7 +628,8 @@ class TestBackups:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         monkeypatch.setattr(
-            bm, "get_backup_manager", Mock(side_effect=OSError("disk full"))
+            "ha_mcp.backup_todo.get_backup_manager",
+            Mock(side_effect=OSError("disk full")),
         )
         got = await TodoTools(core_client).ha_remove_todo_item(LIST, item="Pay")
         assert got["warnings"] == ["No pre-write backup was taken: OSError"]

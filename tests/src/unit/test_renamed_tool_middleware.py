@@ -85,6 +85,12 @@ def _make_mcp() -> FastMCP:
         return {"tool": "ha_dev_manage_mcp_server", "action": action}
 
     @mcp.tool()
+    async def ha_call_service(
+        operations: list | None = None, operation_id: str | None = None
+    ) -> dict:
+        return {"tool": "ha_call_service"}
+
+    @mcp.tool()
     async def ha_config_get_automation(entity_id: str) -> dict:
         return {"tool": "ha_config_get_automation", "entity_id": entity_id}
 
@@ -108,6 +114,8 @@ _RETIRED_CALLS = {
     "ha_get_entity_exposure": {"assistant": "cloud.alexa"},
     "ha_dev_manage_server": {"action": "info"},
     "ha_dev_manage_settings": {"action": "list"},
+    "ha_bulk_control": {"operations": [{"entity_id": "light.a", "action": "on"}]},
+    "ha_get_operation_status": {"operation_id": "op"},
 }
 
 
@@ -148,6 +156,7 @@ async def test_the_old_names_stay_out_of_the_catalog():
         "ha_manage_blueprints",
         "ha_get_entity",
         "ha_dev_manage_mcp_server",
+        "ha_call_service",
         "ha_config_get_automation",
         "ha_config_remove_automation",
         "ha_get_automation_traces",
@@ -451,7 +460,7 @@ async def test_no_answer_to_the_assistant_check_is_a_structured_error(
 ) -> None:
     monkeypatch.setattr(
         core_client,
-        "send_websocket_message",
+        "run_ws_command",
         AsyncMock(side_effect=HomeAssistantConnectionError("connection lost")),
     )
 

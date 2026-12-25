@@ -16,12 +16,13 @@ from pydantic import Field
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
+from ..client.exceptions import HomeAssistantCommandError
 from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
+from .core_refusals import raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
-    raise_core_refusal,
     raise_tool_error,
     register_tool_methods,
 )
@@ -42,12 +43,13 @@ _RADIO_DOMAINS: dict[str, tuple[str, ...]] = {
 
 async def _ws_read(client: Any, message: dict[str, Any]) -> Any:
     """One registry read over WebSocket; Core's refusal raises."""
-    result = await client.send_websocket_message(message)
-    if not result.get("success"):
+    try:
+        result = await client.run_ws_command(message)
+    except HomeAssistantCommandError as refusal:
         raise_core_refusal(
-            f"{message['type']} failed", result, {"ws_type": message["type"]}
+            f"{message['type']} failed", refusal, {"ws_type": message["type"]}
         )
-    return result.get("result")
+    return result
 
 
 @no_component_only
@@ -174,11 +176,11 @@ class RadioTools:
             Field(
                 description=(
                     "Must be true for a command or service that removes a "
-                    "device from the network, removes a group, link, fabric or "
+                    "device from the network, removes a group, link or "
                     "dataset, writes a Zigbee cluster attribute or sends a "
                     "cluster command, resets or restores a controller, or moves "
                     "the network, e.g. 'zwave_js/remove_node', 'zha.remove', "
-                    "'matter/remove_matter_fabric', 'thread/delete_dataset'; "
+                    "'thread/delete_dataset'; "
                     "such a command is refused without it."
                 ),
                 default=False,
@@ -194,7 +196,7 @@ class RadioTools:
 
         Use it for node status, inclusion and exclusion, S2 key exchange,
         interview and reconfigure, configuration parameters, statistics,
-        groups and bindings, cluster reads and writes, commissioning, fabrics,
+        groups and bindings, cluster reads and writes, commissioning,
         network backup and channel, Thread datasets and border routers. A
         slash names a WebSocket command, a dot a service (zwave_js.ping,
         zha.remove). Core validates each call against the command's schema

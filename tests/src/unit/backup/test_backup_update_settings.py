@@ -19,8 +19,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
-from ha_mcp.client.rest_client import HomeAssistantClient
-from ha_mcp.tools.helpers import core_error_message
+from ha_mcp.client.rest_client import (
+    HomeAssistantClient,
+    HomeAssistantCommandError,
+)
+from ha_mcp.config import Settings
+from ha_mcp.tools.tools_service import ServiceTools
 
 from .._backup_core import backup_settings as backup_settings
 from .._backup_core import manage_backup
@@ -57,9 +61,7 @@ def hassio_entry(hass: HomeAssistant, **options: Any) -> ConfigEntry:
 
 async def core_settings(client: HomeAssistantClient) -> Any:
     """The settings Core's ``info`` answers now."""
-    reply = await client.send_websocket_message({"type": INFO})
-    assert reply["success"], reply
-    return reply["result"]
+    return await client.run_ws_command({"type": INFO})
 
 
 async def configure(client: HomeAssistantClient, settings: Any) -> Any:
@@ -80,9 +82,9 @@ async def test_configure_stores_the_setting_and_returns_cores_readback(
     Home Assistant holds afterwards, not an echo of the request."""
     entry = hassio_entry(hass, core_backup_before_update=True)
 
-    result = await configure(core_client, {"add_on_backup_retain_copies": 3})
+    result = await configure(core_client, {"add_on_backup_before_update": True})
 
-    assert entry.options["add_on_backup_retain_copies"] == 3
+    assert entry.options["add_on_backup_before_update"] is True
     assert entry.options["core_backup_before_update"] is True
     assert result["update_backup_settings"] == await core_settings(core_client)
     assert "warnings" not in result
@@ -99,20 +101,56 @@ async def test_core_refusal_comes_back_with_its_text_and_stores_nothing(
     hass: HomeAssistant,
     core_supervisor: Supervisor,
     core_client: HomeAssistantClient,
+    backup_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
     settings: dict[str, Any],
 ) -> None:
     """A value Core would refuse must not be judged or reworded by the tool."""
+    monkeypatch.setattr(backup_settings, "enable_snapshot_delete", True)
     entry = hassio_entry(hass)
     before = dict(entry.options)
 
     with pytest.raises(ToolError) as exc_info:
         await configure(core_client, settings)
 
-    reply = await core_client.send_websocket_message({"type": UPDATE, **settings})
-    assert error_body(exc_info)["ha_error_code"] == reply["error_code"]
-    assert core_error_message(reply["error"]) in error_of(exc_info)["message"]
+    with pytest.raises(HomeAssistantCommandError) as refused:
+        await core_client.run_ws_command({"type": UPDATE, **settings})
+    assert error_body(exc_info)["ha_error_code"] == refused.value.code
+    assert str(refused.value) in error_of(exc_info)["message"]
     assert error_of(exc_info)["code"] == "VALIDATION_INVALID_PARAMETER"
     assert entry.options == before
+
+
+RETAIN = {"add_on_backup_retain_copies": 1}
+
+
+@pytest.mark.parametrize("route", ["tool", "ha_call_service"])
+@pytest.mark.parametrize("allowed", [False, True], ids=["switch-off", "switch-on"])
+async def test_the_copies_to_keep_change_only_when_snapshots_may_be_deleted(
+    hass: HomeAssistant,
+    core_supervisor: Supervisor,
+    core_client: HomeAssistantClient,
+    backup_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+    allowed: bool,
+) -> None:
+    """At the app's next update Home Assistant deletes the update backups a
+    lower number no longer keeps."""
+    entry = hassio_entry(hass, add_on_backup_retain_copies=5)
+    monkeypatch.setattr(backup_settings, "enable_snapshot_delete", allowed)
+    if route == "tool":
+        call = configure(core_client, RETAIN)
+    else:
+        call = ServiceTools(core_client).ha_call_service(ws_command=UPDATE, data=RETAIN)
+
+    if allowed:
+        await call
+    else:
+        with pytest.raises(ToolError, match="enable_snapshot_delete"):
+            await call
+
+    assert entry.options["add_on_backup_retain_copies"] == (1 if allowed else 5)
 
 
 async def test_configure_without_a_supervisor_passes_on_cores_refusal(
@@ -120,14 +158,15 @@ async def test_configure_without_a_supervisor_passes_on_cores_refusal(
 ) -> None:
     """Core registers the settings commands only with its hassio integration."""
     settings = {"core_backup_before_update": True}
-    reply = await core_client.send_websocket_message({"type": UPDATE, **settings})
+    with pytest.raises(HomeAssistantCommandError) as refused:
+        await core_client.run_ws_command({"type": UPDATE, **settings})
 
     with pytest.raises(ToolError) as exc_info:
         await configure(core_client, settings)
 
     assert error_of(exc_info)["code"] == "RESOURCE_NOT_FOUND"
-    assert core_error_message(reply["error"]) in error_of(exc_info)["message"]
-    assert error_body(exc_info)["ha_error_code"] == reply["error_code"]
+    assert str(refused.value) in error_of(exc_info)["message"]
+    assert error_body(exc_info)["ha_error_code"] == refused.value.code
 
 
 async def test_a_user_core_does_not_answer_is_told_who_may(
@@ -144,11 +183,12 @@ async def test_a_user_core_does_not_answer_is_told_who_may(
     with pytest.raises(ToolError) as exc_info:
         await configure(read_only_client, {"core_backup_before_update": True})
 
-    reply = await read_only_client.send_websocket_message(
-        {"type": UPDATE, "core_backup_before_update": True}
-    )
-    assert error_body(exc_info)["ha_error_code"] == reply["error_code"]
-    assert core_error_message(reply["error"]) in error_of(exc_info)["message"]
+    with pytest.raises(HomeAssistantCommandError) as refused:
+        await read_only_client.run_ws_command(
+            {"type": UPDATE, "core_backup_before_update": True}
+        )
+    assert error_body(exc_info)["ha_error_code"] == refused.value.code
+    assert str(refused.value) in error_of(exc_info)["message"]
     assert error_of(exc_info)["code"] == "AUTH_INSUFFICIENT_PERMISSIONS"
     assert "Home Assistant app" in error_of(exc_info)["message"]
     assert entry.options["core_backup_before_update"] is False
@@ -182,7 +222,7 @@ async def test_configure_with_nothing_to_change_sends_nothing(
     with sent_messages(core_client) as sent, pytest.raises(ToolError) as exc_info:
         await configure(core_client, settings)
 
-    assert error_of(exc_info)["code"] == "VALIDATION_MISSING_PARAMETER"
+    assert "update_backup_settings" in error_of(exc_info)["message"]
     sent.assert_not_awaited()
 
 

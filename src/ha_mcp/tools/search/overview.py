@@ -24,7 +24,7 @@ from ..component_api import (
     is_unknown_command,
 )
 from ..core_contract import overview_insights
-from ..helpers import core_error_message, read_or_warn
+from ..helpers import read_or_warn
 from ..no_component import no_component_only
 from ..util_helpers import (
     core_config,
@@ -126,17 +126,10 @@ OVERVIEW_AVAILABLE_FIELDS = OVERVIEW_INDEPENDENT_FIELDS | OVERVIEW_ENTITY_FIELDS
 
 
 def _build_overview_slices(result: dict[str, Any]) -> dict[str, Any]:
-    """The component's slices in the shapes ``get_system_overview`` reads.
-
-    ``states`` and ``services`` stay bare lists; the two registries get the
-    ``{success, result}`` envelope ``_extract_registry_list`` and
-    ``load_hidden_set`` unwrap.
-    """
+    """The component's slices ``get_system_overview`` reads."""
     return {
-        "states": result["states"],
-        "services": result["services"],
-        "area_registry": {"success": True, "result": result["area_registry"]},
-        "entity_registry": {"success": True, "result": result["entity_registry"]},
+        key: result[key]
+        for key in ("states", "services", "area_registry", "entity_registry")
     }
 
 
@@ -272,7 +265,7 @@ class OverviewMixin(SearchToolsBase):
         try:
             # A refusal warns with Core's code: the pre-seeded zero alone would
             # report "none pending" for a section that never ran.
-            notifications = await read_or_warn(
+            notifications: list[dict[str, Any]] = await read_or_warn(
                 self._client.run_ws_command({"type": "persistent_notification/get"}),
                 [],
                 refused,
@@ -334,8 +327,7 @@ class OverviewMixin(SearchToolsBase):
         except HomeAssistantCommandError as e:
             logger.warning("Core refused repairs/list_issues: %s", e)
             result["repairs_error"] = (
-                f"Could not fetch repairs: {core_error_message(e)} "
-                f"(Core code: {e.code or 'none'})"
+                f"Could not fetch repairs: {e} (Core code: {e.code or 'none'})"
             )
         except Exception as e:
             logger.warning("Failed to fetch repairs for overview: %s", e, exc_info=True)

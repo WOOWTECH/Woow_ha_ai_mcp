@@ -9,28 +9,36 @@ save write paths live in ``blueprint_write``; the YAML-text tier ladder in
 """
 
 import logging
-from typing import Annotated, Any, Literal, NamedTuple, NoReturn
+from typing import Annotated, Any, Literal, NamedTuple, NoReturn, cast
 
 from pydantic import Field
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
-from ..client.rest_client import HomeAssistantConnectionError
+from ..client.rest_client import (
+    HomeAssistantCommandError,
+    HomeAssistantConnectionError,
+)
+from ..error_wording import blueprint_missing_input
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
 from .blueprint_sources import parse_blueprint_body, resolve_blueprint_source
-from .blueprint_substitute import substitute_blueprint
+from .blueprint_substitute import raise_substitute_failure, substitute_blueprint
 from .blueprint_write import (
-    error_code,
-    error_text,
     import_blueprint,
     normalize_blueprint_path,
     write_blueprint,
 )
 from .coercion import JSON_STRING_COERCION
-from .component_advice import COMPONENT_INSTALL_HINT
-from .component_api import ask_component, component_failed
+from .component_advice import COMPONENT_INSTALL_HINT, raise_component_unusable
+from .component_api import (
+    ask_component,
+    ask_core_tool,
+    component_failed,
+    get_component_caps,
+)
+from .core_refusals import raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
@@ -81,15 +89,6 @@ _CONSUMER_ID_PARAMS = {"automation": "entity_id", "script": "script_id"}
 # ``_GRAPH_TIMEOUT_S``. Popped by the client; never reaches Home Assistant.
 _RELATED_TIMEOUT_S = 5.0
 
-# Where the component cannot name Core's blueprint domains, an empty answer
-# for a domain cannot be told apart from an unregistered one.
-_UNCHECKED_DOMAIN = (
-    "Home Assistant lists no blueprints for domain '{domain}'. It answers the "
-    "same for a domain it keeps no blueprints for, such as a misspelt one; "
-    f"the domain could not be checked. {COMPONENT_INSTALL_HINT}"
-)
-
-
 _STORES_UNNAMED = (
     "Only the automation blueprints are listed: the domains Home Assistant "
     "keeps blueprints for could not be named. Pass domain to list another "
@@ -122,33 +121,24 @@ async def _core_blueprint_domains(client: Any) -> list[str] | None:
     return None
 
 
-async def check_blueprint_domain(client: Any, domain: str) -> bool:
-    """Refuse a domain Core keeps no blueprint store for.
-
-    True when the component named Core's domains and ``domain`` is one;
-    False when it could not say, and Core's own answers go unchecked.
-    """
-    domains = await _core_blueprint_domains(client)
-    if domains is None:
-        return False
-    if domain not in domains:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"Invalid domain '{domain}'. Home Assistant keeps blueprints "
-                f"for: {', '.join(domains) or 'no domain'}",
-                context={"domain": domain, "valid_domains": domains},
-            )
+async def check_blueprint_domain(client: Any, domain: str) -> None:
+    """Have Core refuse a domain it keeps no blueprints for. Its list answers one
+    with nothing, and its tool as a missing blueprint."""
+    try:
+        await client.run_ws_command(
+            {"type": "blueprint/substitute", "domain": domain, "path": "", "input": {}},
+            expected_error_codes=frozenset({"invalid_format", "unknown_error"}),
         )
-    return True
+    except HomeAssistantCommandError as refusal:
+        # In a domain Core keeps, no blueprint has the empty path.
+        if refusal.code == "invalid_format":
+            raise_substitute_failure(domain, "", refusal)
 
 
 async def _refuse_unknown_domain(
     client: Any, _tool_name: str, kwargs: dict[str, Any]
 ) -> None:
     """``with_auto_backup``'s precheck: no snapshot for a refused domain."""
-    # The value the body checks: an empty domain is checked as empty, not as
-    # automation.
     await check_blueprint_domain(client, _store_domain(kwargs.get("domain")))
 
 
@@ -181,11 +171,11 @@ class BlueprintTools:
         return blueprints
 
     def _format_blueprint_list(
-        self, blueprints_data: dict[str, Any], domain: str, domain_checked: bool
+        self, blueprints_data: dict[str, Any], domain: str
     ) -> dict[str, Any]:
         """The ``{"success": True, "data": {...}}`` envelope of one domain's list."""
         blueprints = self._blueprint_rows(blueprints_data, domain)
-        result: dict[str, Any] = {
+        return {
             "success": True,
             "data": {
                 "domain": domain,
@@ -193,9 +183,6 @@ class BlueprintTools:
                 "blueprints": blueprints,
             },
         }
-        if not blueprints and not domain_checked:
-            result["warnings"] = [_UNCHECKED_DOMAIN.format(domain=domain)]
-        return result
 
     async def _list_every_store(self) -> dict[str, Any]:
         """Every store's rows: the stores Core's ``blueprint__list_blueprints``
@@ -278,10 +265,7 @@ class BlueprintTools:
                     "Domain of the Home Assistant blueprint store to use. "
                     "Omitted, 'list' lists every store (only automation, with "
                     "a warning, when the ha_mcp_tools component cannot name "
-                    "them) and the other actions use automation. With "
-                    "the ha_mcp_tools component, a domain it keeps no blueprints "
-                    "for is refused with the ones it has; without it the domain "
-                    "goes unchecked and Home Assistant's own answer stands. "
+                    "them) and the other actions use automation. "
                     "Ignored by "
                     "action='import' — the blueprint file declares its own "
                     "domain."
@@ -419,14 +403,11 @@ class BlueprintTools:
             if action == "list" and domain is None:
                 return await self._list_every_store()
             domain = _store_domain(domain)
-            domain_checked = await check_blueprint_domain(self._client, domain)
             if action == "list":
-                return self._format_blueprint_list(
-                    await self._fetch_blueprints(domain), domain, domain_checked
-                )
+                return self._format_blueprint_list(await self._listed(domain), domain)
             if action == "get":
                 return await self._get_blueprint(
-                    domain, self._require(path, "path", action), domain_checked
+                    domain, self._require(path, "path", action)
                 )
             if action == "save":
                 return await write_blueprint(
@@ -439,7 +420,7 @@ class BlueprintTools:
                 )
             if action == "delete":
                 return await self._delete_blueprint(
-                    domain, self._require(path, "path", action), confirm, domain_checked
+                    domain, self._require(path, "path", action), confirm
                 )
             return await self._substitute_blueprint(
                 domain, self._require(path, "path", action), input or {}
@@ -461,6 +442,14 @@ class BlueprintTools:
 
     # --- Shared validation / lookups --------------------------------------
 
+    async def _listed(self, domain: str) -> dict[str, Any]:
+        """Core's list for ``domain``. It answers a domain it keeps no blueprints
+        for with an empty one, so then it is asked for a blueprint instead."""
+        if blueprints := await self._fetch_blueprints(domain):
+            return blueprints
+        await check_blueprint_domain(self._client, domain)
+        return blueprints
+
     @staticmethod
     def _require(value: str | None, name: str, action: str) -> str:
         """Return a required parameter, or raise VALIDATION_MISSING_PARAMETER."""
@@ -480,69 +469,62 @@ class BlueprintTools:
 
     async def _fetch_blueprints(self, domain: str) -> dict[str, Any]:
         """Return the installed blueprint map for ``domain`` via blueprint/list."""
-        response = await self._client.send_websocket_message(
-            {"type": "blueprint/list", "domain": domain}
-        )
-        if not response.get("success"):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    error_text(response, "Failed to query blueprints"),
-                    context={"domain": domain},
-                )
+        try:
+            blueprints: dict[str, Any] = await self._client.run_ws_command(
+                {"type": "blueprint/list", "domain": domain}
             )
-        return response.get("result", {}) or {}
+        except HomeAssistantCommandError as refusal:
+            raise_core_refusal(
+                "Failed to query blueprints", refusal, {"domain": domain}
+            )
+        return blueprints
 
-    @staticmethod
-    def _raise_not_found(
-        domain: str, path: str, blueprints_data: dict[str, Any], domain_checked: bool
-    ) -> NoReturn:
-        """Raise RESOURCE_NOT_FOUND naming a sample of the installed paths."""
-        # Blueprints listed under the domain show Core keeps a store for it.
-        unchecked = (
-            []
-            if domain_checked or blueprints_data
-            else [_UNCHECKED_DOMAIN.format(domain=domain)]
+    async def _refused_by_core(self, domain: str, path: str) -> None:
+        """Raise Core's own reason for not having the blueprint at ``path``.
+        Returns only without the component, for a listed file under another
+        spelling of its path: Core opens that, and only its tool refuses it."""
+        await check_blueprint_domain(self._client, domain)
+        hint = (
+            f'Use ha_manage_blueprints(action="list", domain="{domain}") to see '
+            "installed blueprints"
         )
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                f"Blueprint not found: {path}",
-                context={
-                    "path": path,
+        await ask_core_tool(
+            self._client,
+            "blueprint__get_blueprint",
+            {"domain": domain, "path": path},
+            "Failed to find the blueprint",
+            [hint],
+        )
+        try:
+            await self._client.run_ws_command(
+                {
+                    "type": "blueprint/substitute",
                     "domain": domain,
-                    "available_blueprints": list(blueprints_data.keys())[:10],
+                    "path": path,
+                    "input": {},
                 },
-                suggestions=[
-                    (
-                        f'Use ha_manage_blueprints(action="list", domain="{domain}") '
-                        "to see all available blueprints"
-                    ),
-                    "Check the path format (e.g., 'homeassistant/motion_light.yaml')",
-                    *unchecked,
-                ],
+                expected_error_codes=frozenset({"unknown_error"}),
             )
-        )
+        except HomeAssistantCommandError as refusal:
+            # A missing input means Core opened the file.
+            if not blueprint_missing_input(str(refusal).lower()):
+                raise_substitute_failure(domain, path, refusal)
 
     # --- Action handlers ---------------------------------------------------
 
-    async def _require_installed(
-        self, domain: str, path: str, domain_checked: bool
-    ) -> dict[str, Any]:
-        """Return the store, having established that ``path`` is in it.
+    async def _installed(self, domain: str, path: str) -> dict[str, Any]:
+        """Core's row for the blueprint at ``path``; its refusal without one."""
+        blueprints = await self._fetch_blueprints(domain)
+        if path not in blueprints:
+            await self._refused_by_core(domain, path)
+            raise_component_unusable(
+                await get_component_caps(self._client),
+                f"'{path}', which Home Assistant does not list, cannot be checked. "
+                "Nothing was changed",
+            )
+        return cast(dict[str, Any], blueprints[path])
 
-        ``get`` and ``delete`` both have to answer "no such blueprint" before
-        doing anything else; the listing is returned for ``get``, which goes on
-        to read the entry out of it.
-        """
-        blueprints_data = await self._fetch_blueprints(domain)
-        if path not in blueprints_data:
-            self._raise_not_found(domain, path, blueprints_data, domain_checked)
-        return blueprints_data
-
-    async def _get_blueprint(
-        self, domain: str, path: str, domain_checked: bool
-    ) -> dict[str, Any]:
+    async def _get_blueprint(self, domain: str, path: str) -> dict[str, Any]:
         """Return one blueprint's metadata, parsed body, YAML and consumers.
 
         ``metadata`` is Core's row as sent, inputs included. ``used_by``
@@ -553,9 +535,8 @@ class BlueprintTools:
         warning says so rather than letting an absent key read as "nothing
         uses this".
         """
-        blueprints_data = await self._require_installed(domain, path, domain_checked)
+        blueprint_data = await self._installed(domain, path)
 
-        blueprint_data = blueprints_data[path]
         data: dict[str, Any] = {"path": path, "domain": domain}
         result: dict[str, Any] = {"success": True, "data": data}
 
@@ -604,7 +585,7 @@ class BlueprintTools:
         return result
 
     async def _delete_blueprint(
-        self, domain: str, path: str, confirm: bool, domain_checked: bool
+        self, domain: str, path: str, confirm: bool
     ) -> dict[str, Any]:
         """Delete an installed blueprint after confirmation and existence checks."""
         if not confirm:
@@ -623,13 +604,14 @@ class BlueprintTools:
                 )
             )
 
-        await self._require_installed(domain, path, domain_checked)
+        await self._installed(domain, path)
 
-        response = await self._client.send_websocket_message(
-            {"type": "blueprint/delete", "domain": domain, "path": path}
-        )
-        if not response.get("success"):
-            await self._raise_delete_failure(domain, path, response)
+        try:
+            await self._client.run_ws_command(
+                {"type": "blueprint/delete", "domain": domain, "path": path}
+            )
+        except HomeAssistantCommandError as refusal:
+            await self._raise_delete_failure(domain, path, refusal)
 
         # State verification: core answers blueprint/delete with an empty
         # result, so re-read the store rather than trusting the ack.
@@ -653,7 +635,7 @@ class BlueprintTools:
         }
 
     async def _raise_delete_failure(
-        self, domain: str, path: str, response: dict[str, Any]
+        self, domain: str, path: str, refusal: HomeAssistantCommandError
     ) -> NoReturn:
         """Map a failed blueprint/delete onto a structured error.
 
@@ -662,20 +644,17 @@ class BlueprintTools:
         so it becomes ``RESOURCE_LOCKED`` carrying the consumers the caller
         has to clear first.
         """
-        message = error_text(response, "Failed to delete blueprint")
         # ws_delete_blueprint answers a file failure itself (unknown_error);
         # BlueprintInUse is the one HomeAssistantError the removal raises.
-        if error_code(response) != "home_assistant_error":
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    message,
-                    context={"domain": domain, "path": path},
-                    suggestions=[
-                        "Check the Home Assistant logs for the underlying error",
-                        f'Verify the blueprint exists: ha_manage_blueprints(action="list", domain="{domain}")',
-                    ],
-                )
+        if refusal.code != "home_assistant_error":
+            raise_core_refusal(
+                "Failed to delete blueprint",
+                refusal,
+                {"domain": domain, "path": path},
+                [
+                    "Check the Home Assistant logs for the underlying error",
+                    f'Verify the blueprint exists: ha_manage_blueprints(action="list", domain="{domain}")',
+                ],
             )
 
         consumers = await self._blueprint_consumers(domain, path)
@@ -700,17 +679,13 @@ class BlueprintTools:
                 "component nor Home Assistant's reference lookup answered. Try "
                 f'ha_search(query="{path}"). {COMPONENT_INSTALL_HINT}',
             )
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.RESOURCE_LOCKED,
-                f"Blueprint '{path}' cannot be deleted: {detail}.",
-                context={
-                    "domain": domain,
-                    "path": path,
-                    "in_use_by": consumers.entity_ids,
-                },
-                suggestions=suggestions,
-            )
+        raise_core_refusal(
+            f"Blueprint '{path}' cannot be deleted",
+            refusal,
+            {"domain": domain, "path": path, "in_use_by": consumers.entity_ids},
+            suggestions,
+            suffix=f" ({detail})",
+            code=ErrorCode.RESOURCE_LOCKED,
         )
 
     @staticmethod
@@ -736,12 +711,11 @@ class BlueprintTools:
                 f"them at another blueprint with {set_tool}"
             ),
             (
-                f"Removing the {domain}s is what frees the blueprint. Taking "
-                f"control of them ({set_tool}({id_param}=<{domain} id>, "
-                "take_control_of_blueprint=True)) "
-                "converts them to standalone configs but does NOT release the "
-                f"blueprint: Home Assistant keeps counting a converted {domain} "
-                "as a user until it is removed"
+                f"Or take control of the {domain}s to keep them without the "
+                f"blueprint: {set_tool}({id_param}=<{domain} id>, "
+                "take_control_of_blueprint=True). Home Assistant still counts one "
+                "as a user while its config runs exactly as the blueprint's did, "
+                "until it is edited or removed or Home Assistant restarts"
             ),
         ]
 
@@ -779,7 +753,7 @@ class BlueprintTools:
         "no consumers".
         """
         try:
-            response = await self._client.send_websocket_message(
+            result = await self._client.run_ws_command(
                 {
                     "type": "search/related",
                     "item_type": f"{domain}_blueprint",
@@ -790,19 +764,10 @@ class BlueprintTools:
                 # (template); that refusal is an expected "unknown".
                 expected_error_codes=frozenset({"invalid_format"}),
             )
-        except HomeAssistantConnectionError as exc:
-            # The only class that escapes ``send_websocket_message``: it turns
-            # every no-answer failure into this one and returns HA's own
-            # rejections as a ``success: False`` envelope, handled below. A
-            # wider catch here could only swallow a bug in this module and
-            # report it as "consumers unknown".
+        except (HomeAssistantConnectionError, HomeAssistantCommandError) as exc:
+            # No answer, or Core's refusal. A wider catch here could only
+            # swallow a bug in this module and report it as "consumers unknown".
             logger.debug("search/related failed for blueprint %s: %r", path, exc)
-            return BlueprintConsumers([], False)
-        if not isinstance(response, dict) or not response.get("success"):
-            logger.debug("search/related rejected for blueprint %s: %r", path, response)
-            return BlueprintConsumers([], False)
-        result = response.get("result") or {}
-        if not isinstance(result, dict):
             return BlueprintConsumers([], False)
         consumers = result.get(domain)
         if not isinstance(consumers, list):

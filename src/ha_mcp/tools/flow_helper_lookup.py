@@ -2,14 +2,18 @@
 
 from typing import Any, Literal, NoReturn
 
+from ..client.exceptions import HomeAssistantCommandError
 from ..errors import ErrorCode, create_error_response
+from .component_api import component_serves
 from .component_helper_collections import (
     removal_call,
     storage_helper_types,
     stored_collection_types,
 )
+from .core_refusals import raise_core_refusal
 from .helper_flows import helper_flow_types, listed_helper_flows
-from .helpers import get_entity_state_or_none, raise_tool_error, ws_failure_code
+from .helpers import get_entity_state_or_none, raise_tool_error
+from .no_component import no_component_only
 
 YAML_HELPER_REMOVAL = (
     "YAML-configured helpers must be removed by editing the configuration file."
@@ -58,34 +62,27 @@ async def _read_registry_entry(
     """Read ``entity_id``'s entity-registry entry, or ``(None, reason)``.
 
     On Core's ``not_found`` the entity's state decides between
-    ``not_registry_managed`` and ``not_in_registry``. A ``success: false``
-    reply other than ``not_found``, and a reply without an entry, raise a
-    ToolError: neither proves the entity is absent. A registry read that got
-    no answer (HomeAssistantConnectionError, HomeAssistantAuthError) and a
-    non-404 HomeAssistantAPIError from the state read propagate to the
-    caller's except chain.
+    ``not_registry_managed`` and ``not_in_registry``. Any other refusal, and a
+    reply without an entry, raise a ToolError: neither proves the entity is
+    absent. A registry read that got no answer (HomeAssistantConnectionError,
+    whose ``__cause__`` is the rejection for a refused token), and any failure
+    of the state read but a 404, propagate to the caller's except chain.
     """
-    result = await client.send_websocket_message(
-        {"type": "config/entity_registry/get", "entity_id": entity_id}
-    )
-    if not isinstance(result, dict):
-        _raise_unexpected_registry_reply(entity_id, result)
-    if not result.get("success"):
+    try:
+        entry = await client.run_ws_command(
+            {"type": "config/entity_registry/get", "entity_id": entity_id}
+        )
+    except HomeAssistantCommandError as refusal:
         # Core answers an unknown entity with not_found; any other failure (a
         # proxy block, a malformed request) is no evidence of absence.
-        if result.get("error_code") != "not_found":
-            raise_tool_error(
-                create_error_response(
-                    ws_failure_code(result),
-                    f"Reading the entity registry for {entity_id} failed: "
-                    f"{result.get('error') or 'unknown error'}",
-                    context={"entity_id": entity_id},
-                    suggestions=result.get("suggestions"),
-                )
+        if refusal.code != "not_found":
+            raise_core_refusal(
+                f"Reading the entity registry for {entity_id} failed",
+                refusal,
+                {"entity_id": entity_id},
             )
         return None, await _absence_reason(client, entity_id)
 
-    entry = result.get("result")
     if not isinstance(entry, dict) or not entry:
         _raise_unexpected_registry_reply(entity_id, entry)
     return entry, "ok"
@@ -188,21 +185,55 @@ async def get_entry_id_for_flow_helper(
     if entry is None:
         return None, reason
 
+    platform = entry.get("platform")
+    config_entry_id = entry.get("config_entry_id")
+    if not await component_serves(client):
+        await _require_platform(client, target, helper_type, platform)
+    elif config_entry_id or platform != helper_type:
+        # An entity without an entry is asked for by its own id, which no entry has.
+        named = f"{helper_type}:{config_entry_id or target}"
+        await _require_entry(client, target, helper_type, platform, named)
+    if not config_entry_id:
+        return None, "no_config_entry"
+    return config_entry_id, "ok"
+
+
+async def _require_entry(
+    client: Any, target: str, helper_type: str, platform: Any, named: str
+) -> None:
+    """Have Core look the entry up as ``named``, ``<helper_type>:<id>``. Its "not
+    found" carries the integration the entity belongs to beside it."""
+    try:
+        await client.run_ws_command(
+            {"type": "ha_mcp_tools/config_entry_lookup", "entry_id": named}
+        )
+    except HomeAssistantCommandError as refusal:
+        hint = (
+            f"{target} belongs to the '{platform}' integration. Nothing was changed. "
+            "Pass that as helper_type if it is a helper."
+        )
+        raise_core_refusal(
+            f"Finding the {helper_type} helper of {target} failed",
+            refusal,
+            {"target": target, "helper_type": helper_type, "platform": platform},
+            [hint],
+            code=ErrorCode.RESOURCE_NOT_FOUND,
+        )
+
+
+@no_component_only
+async def _require_platform(
+    client: Any, target: str, helper_type: str, platform: Any
+) -> None:
     # A helper's entities are registered under its own integration, so a
     # foreign platform means the config_entry_id belongs to another integration.
-    platform = entry.get("platform")
     if platform != helper_type:
         _raise_platform_mismatch(
             target,
             helper_type,
             platform,
-            flow_types | await storage_helper_types(client),
+            await helper_flow_types(client) | await storage_helper_types(client),
         )
-
-    config_entry_id = entry.get("config_entry_id")
-    if not config_entry_id:
-        return None, "no_config_entry"
-    return config_entry_id, "ok"
 
 
 def _raise_platform_mismatch(

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any, NoReturn
 
 from .._version import get_version
+from ..client.exceptions import NO_ANSWER_ERRORS
 from ..client.rest_client import (
     NON_ADMIN_TOKEN_WARNING,
     HomeAssistantAdminRequiredError,
@@ -31,12 +32,11 @@ from .component_advice import (
     COMPONENT_VIA_MARKETPLACE,
     failed_component_remedies,
 )
+from .core_refusals import raise_core_refusal, refusal_code
 from .helpers import (
     exception_to_structured_error,
-    raise_core_refusal,
     raise_tool_error,
     tool_error_from_response,
-    ws_failure_code,
 )
 from .no_component import refuse_in_embedded, taking_no_component_path
 
@@ -119,7 +119,7 @@ class _Probe:
     connection: Any = None
     expires: float | None = None
     problem: str | None = None
-    refusal: dict[str, Any] | None = None
+    refusal: HomeAssistantCommandError | None = None
     auth: str | None = None
     entry_error: ErrorCode | None = None
     transport_error: Exception | None = None
@@ -201,7 +201,7 @@ def _auth_rejection_kind(exc: Exception) -> str | None:
 
 def _parse_caps(response: Any) -> ComponentCaps | None:
     """Malformed data must never be mistaken for an outdated component."""
-    if not isinstance(response, dict) or response.get("success") is not True:
+    if not isinstance(response, dict):
         return None
     result = response.get("result")
     if not isinstance(result, dict):
@@ -290,7 +290,7 @@ def _failed_probe(exc: Exception) -> _Probe:
     """Keep Core's refusal and distinguish it from losing the HA connection."""
     refusal = None
     if isinstance(exc, HomeAssistantCommandError):
-        refusal = {"error": str(exc), **exc.refusal_fields()}
+        refusal = exc.reworded(str(exc))  # a copy without the traceback
     else:
         logger.debug("Home Assistant discovery unavailable", exc_info=exc)
     auth = _auth_rejection_kind(exc)
@@ -392,23 +392,30 @@ def raise_component_outdated(version: str) -> NoReturn:
     )
 
 
-def _raise_refusal(what: str, reply: dict[str, Any], context: dict[str, Any]) -> None:
-    """Raise an identifiable refusal, leaving malformed replies to the caller."""
-    # The pooled client flattens WebSocket refusals. Helper and to-do
-    # handlers also return refusals inside a successful command result.
-    detail = reply.get("error")
+def _refusal_in_result(result: dict[str, Any]) -> HomeAssistantCommandError | None:
+    """The refusal a component handler returns inside a successful command's
+    result; None when it names none."""
+    detail = result.get("error")
     if isinstance(detail, dict):
-        reply = {"error": detail.get("message"), "error_code": detail.get("code")}
-    if not isinstance(reply.get("error"), str) or not reply["error"]:
-        return
+        message, code = detail.get("message"), detail.get("code")
+    else:
+        message, code = detail, result.get("error_code")
+    if not isinstance(message, str) or not message:
+        return None
+    return HomeAssistantCommandError(message, code)
+
+
+def _raise_refusal(
+    what: str, refusal: HomeAssistantCommandError, context: dict[str, Any]
+) -> NoReturn:
     # SERVICE_CALL_FAILED is the catch-all for native refusals. Its usual
     # suggestion to change service parameters does not apply to a read.
     hints = (
         ["Check Home Assistant logs for details"]
-        if ws_failure_code(reply) == ErrorCode.SERVICE_CALL_FAILED
+        if refusal_code(refusal) == ErrorCode.SERVICE_CALL_FAILED
         else None
     )
-    raise_core_refusal(what, reply, context, suggestions=hints)
+    raise_core_refusal(what, refusal, context, suggestions=hints)
 
 
 def component_failed(
@@ -424,10 +431,9 @@ def component_failed(
         taking_no_component_path(what)
         return
     context = {"component_path": what, **(context or {})}
-    if isinstance(error, HomeAssistantCommandError):
-        error = {"error": str(error), **error.refusal_fields()}
-    if isinstance(error, dict):
-        _raise_refusal(what, error, context)
+    refusal = _refusal_in_result(error) if isinstance(error, dict) else error
+    if isinstance(refusal, HomeAssistantCommandError):
+        _raise_refusal(what, refusal, context)
     if isinstance(error, Exception):
         exception_to_structured_error(error, context=context)
     raise_malformed_reply(what, reason, context=context)
@@ -574,24 +580,85 @@ async def ask_component(
     component answers: the caller
     then works from Core's own commands. A command not sent, refused or
     answered without a result is :func:`component_failed`."""
+    return await _ask(client, command, params, None)
+
+
+async def write_through_component(
+    client: Any, command: str, context: dict[str, Any], /, **params: Any
+) -> dict[str, Any] | None:
+    """:func:`ask_component` for a command that writes: one sent without an
+    answer may have been applied, so its error has ``context`` and
+    ``write_outcome_unknown``."""
+    return await _ask(client, command, params, context)
+
+
+async def _ask(
+    client: Any,
+    command: str,
+    params: dict[str, Any],
+    write_context: dict[str, Any] | None,
+) -> dict[str, Any] | None:
     if not await component_serves(client):
         return None
     name = f"ha_mcp_tools/{command}"
     try:
-        reply = await client.send_websocket_message({"type": name, **params})
-    except HomeAssistantConnectionError as exc:
+        result = await client.run_ws_command({"type": name, **params})
+    except NO_ANSWER_ERRORS as exc:
+        sent = not isinstance(exc, HomeAssistantCommandNotSent)
+        if write_context is not None and sent:
+            exception_to_structured_error(
+                exc, context={**write_context, "write_outcome_unknown": True}
+            )
+        if not isinstance(exc, HomeAssistantConnectionError):
+            raise
         component_failed(name, str(exc), exc)
         return None
-    if not reply.get("success"):
-        if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
+    except HomeAssistantCommandError as refusal:
+        if is_unknown_command(refusal):
             invalidate_caps(client)
-        component_failed(name, f"refused: {reply.get('error')}", reply)
+        component_failed(name, f"refused: {refusal}", refusal)
         return None
-    result = reply.get("result")
     if isinstance(result, dict):
         return result
     component_failed(name, "answered without a result")
     return None
+
+
+async def ask_core_tool(
+    client: Any, tool: str, args: dict[str, Any], what: str, suggestions: list[str]
+) -> dict[str, Any] | None:
+    """The answer of ``tool`` of Core's own LLM API, run in process, or
+    ``None`` when no component answers. For a tool that looks one item up: its
+    own refusal is raised as not found, as ``{what}: <Core's text>``."""
+    from .core_refusals import raise_core_refusal
+
+    reply = await ask_component(
+        client,
+        "llm_tool_call",
+        api="homeassistant",  # Core's llm.LLM_API_HOME_ASSISTANT
+        tool=tool,
+        args=args,
+    )
+    code: ErrorCode | None = None
+    match reply:
+        case None:
+            return None
+        case {"result": {"data": dict() as data, "error": error}} if not error:
+            return data
+        # ``error`` is the type of what the tool raised: its own refusal, or a
+        # refused argument or a crash, which is no answer about the item.
+        case {"raised": {"error": "HomeAssistantError"} as raised}:
+            code = ErrorCode.RESOURCE_NOT_FOUND
+        case {"raised": dict() as raised} | {"result": {"data": dict() as raised}}:
+            pass
+        case _:
+            component_failed("ha_mcp_tools/llm_tool_call", f"no answer from {tool}")
+            return None
+    refusal = HomeAssistantCommandError(
+        str(raised.get("error_text") or raised.get("error"))
+    )
+    raise_core_refusal(what, refusal, args, suggestions, code=code)
+    return None  # py/mixed-returns: explicit terminal; the call above is NoReturn
 
 
 def core_tool_answer(reply: dict[str, Any]) -> dict[str, Any]:

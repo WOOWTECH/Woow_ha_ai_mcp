@@ -59,11 +59,10 @@ async def tools(
 
 async def _button(hass: HomeAssistant, client: HomeAssistantClient) -> tuple[str, str]:
     """A stored input_button, freshly named: its storage id and entity_id."""
-    created = await client.send_websocket_message(
+    created = await client.run_ws_command(
         {"type": "input_button/create", "name": f"Button {uuid.uuid4().hex[:8]}"}
     )
-    assert created["success"], created
-    storage_id = str(created["result"]["id"])
+    storage_id = str(created["id"])
     await hass.async_block_till_done()
     entity_id = er.async_get(hass).async_get_entity_id(
         "input_button", "input_button", storage_id
@@ -82,9 +81,8 @@ async def _disable(hass: HomeAssistant, entity_id: str) -> None:
 
 async def _stored_buttons(client: HomeAssistantClient) -> set[str]:
     """The storage ids Core still holds."""
-    listed = await client.send_websocket_message({"type": "input_button/list"})
-    assert listed["success"], listed
-    return {str(item["id"]) for item in listed["result"]}
+    listed = await client.run_ws_command({"type": "input_button/list"})
+    return {str(item["id"]) for item in listed}
 
 
 async def _remove(tools: IntegrationTools, target: str, **kwargs: Any) -> Any:
@@ -188,8 +186,7 @@ async def test_an_unknown_entry_id_points_the_caller_at_ha_get_integration(
 
     assert error["code"] == "RESOURCE_NOT_FOUND"
     assert "ghost_entry" in error["message"]
-    assert "May indicate" in error["message"]
-    assert "ha_get_integration" in error["message"]
+    assert "ha_get_integration" in error["suggestion"]
 
 
 async def test_a_refused_entry_delete_is_not_reported_as_a_missing_entry(
@@ -455,11 +452,10 @@ async def test_a_helper_type_never_deletes_another_integrations_entry(
     assert hass.config_entries.async_get_entry(hue.entry_id) is not None
 
 
-async def test_an_entry_removed_meanwhile_is_reported_as_a_concurrent_removal(
+async def test_an_entry_removed_meanwhile_is_cores_404_not_a_success(
     hass: HomeAssistant, tools: IntegrationTools, entity_registry: er.EntityRegistry
 ) -> None:
-    """The entry the registry named is gone when the delete reaches Core: the
-    race is reported, not passed off as a removal this call made."""
+    """The entry the registry named is gone when the delete reaches Core."""
     entry, entity_ids = _meter_entry(hass, entity_registry, "peak")
 
     async with held_command(hass, "config/entity_registry/list") as held:
@@ -471,11 +467,11 @@ async def test_an_entry_removed_meanwhile_is_reported_as_a_concurrent_removal(
         await held.arrived.wait()
         await hass.config_entries.async_remove(entry.entry_id)
         held.release.set()
-        error = (await call)["error"]
+        body = await call
 
-    assert error["code"] == "RESOURCE_NOT_FOUND"
-    assert entry.entry_id in error["message"]
-    assert "concurrent removal" in error["message"]
+    assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
+    assert "Invalid entry specified" in body["error"]["message"]
+    assert body["entry_id"] == entry.entry_id
 
 
 async def test_a_flow_helper_deleted_without_unloading_says_a_restart_is_needed(

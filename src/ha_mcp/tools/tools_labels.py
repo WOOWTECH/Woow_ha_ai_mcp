@@ -17,24 +17,28 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
 from ..backup_manager import get_backup_manager
+from ..client.exceptions import HomeAssistantCommandError
 from ..config import get_global_settings
 from ..errors import TOOL_ERROR_LOG_LEVEL, ErrorCode, create_error_response
 from ..utils.registry_update_lock import registry_update_lock
 from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION, parse_string_list_param
-from .component_registries import registry_list_reply
+from .component_advice import install_hint_if_absent
+from .component_api import ask_core_tool
+from .component_registries import registry_list_rows
+from .core_refusals import raise_core_refusal
 from .helpers import (
     clearable_value,
     exception_to_structured_error,
     log_tool_usage,
-    raise_core_refusal,
     raise_tool_error,
     refuse_blank_name,
     register_tool_methods,
     validate_identifier_not_empty,
 )
+from .scene_checks import raise_problems
 from .tool_hints import read_only_hints, write_hints
-from .util_helpers import search_related, websocket_error_message
+from .util_helpers import search_related
 
 logger = logging.getLogger(__name__)
 
@@ -74,33 +78,14 @@ class LabelTools:
 
         The ha_mcp_tools component is asked first; without its answer Core's
         list command is sent.
-        Raises ToolError (SERVICE_CALL_FAILED) if the list call fails or returns
-        an unexpected non-list envelope — a degraded response must not collapse
-        to an empty registry, or callers would confidently report a real label
-        as missing (mirrors ``backup_manager._require_list``).
+        Core's refusal is the tool's error: it must not read as an empty
+        registry, or callers would confidently report a real label as missing.
         """
-        result = await registry_list_reply(self._client, "label")
-        if not result.get("success"):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    result.get("error", "Failed to get labels"),
-                    context=context,
-                )
-            )
-        # No ``[]`` default: a success envelope that omits ``result`` (or sends
-        # a non-list) is a degraded response, not an empty registry — defaulting
-        # would let callers confidently report a real label as missing.
-        labels = result.get("result")
-        if not isinstance(labels, list):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    "Label registry returned a missing or non-list result",
-                    context=context,
-                )
-            )
-        return labels
+        try:
+            rows = await registry_list_rows(self._client, "label")
+        except HomeAssistantCommandError as refusal:
+            raise_core_refusal("Failed to get labels", refusal, context)
+        return rows
 
     async def _require_existing_label(self, label_id: str, name: str | None) -> None:
         """Raise RESOURCE_NOT_FOUND if ``label_id`` is not in the registry.
@@ -138,31 +123,20 @@ class LabelTools:
         self, *, context: dict[str, Any]
     ) -> list[dict[str, Any]]:
         """Return the area registry: the ha_mcp_tools component's rows, or
-        without its answer Core's list, failing closed on a degraded envelope."""
-        list_result = await registry_list_reply(self._client, "area")
-        areas = list_result.get("result") if list_result.get("success") else None
-        if not isinstance(areas, list):
-            # An auth rejection, a protocol error and a malformed payload all
-            # land here; without HA's own message they are indistinguishable.
-            details = (
-                websocket_error_message(list_result.get("error"))
-                if not list_result.get("success")
-                else "unexpected result type: "
-                + type(list_result.get("result")).__name__
+        without its answer Core's list; Core's refusal is the tool's error."""
+        try:
+            rows = await registry_list_rows(self._client, "area")
+        except HomeAssistantCommandError as refusal:
+            raise_core_refusal(
+                "Failed to retrieve area registry while assigning label",
+                refusal,
+                context,
+                [
+                    "Check Home Assistant connection",
+                    "Use ha_list_floors_areas() to list areas",
+                ],
             )
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    "Failed to retrieve area registry while assigning label",
-                    details=details,
-                    context=context,
-                    suggestions=[
-                        "Check Home Assistant connection",
-                        "Use ha_list_floors_areas() to list areas",
-                    ],
-                )
-            )
-        return areas
+        return rows
 
     def _unique_area_ids(self, area_ids: list[str]) -> list[str]:
         """Reject empty IDs and return unique area IDs in caller order."""
@@ -186,44 +160,32 @@ class LabelTools:
                 unique.append(area_id)
         return unique
 
-    async def _require_areas_exist(self, area_ids: list[str]) -> None:
-        """Reject empty or unknown area IDs before creating/updating a label.
-
-        Home Assistant stores a dangling area_id nowhere here — the later
-        area-registry update would fail opaquely or no-op — so fail closed
-        up front. Empty strings are not the documented clear sentinel (that
-        is omitting ``areas``); they are invalid IDs. All IDs are checked
-        against one registry snapshot (not N sequential list calls), and every
-        unknown ID is reported at once so a caller fixing a multi-area call
-        does not need one round trip per typo.
-
-        The error is raised here rather than through the shared
-        ``_raise_if_unknown_area`` helper because that one speaks for tools
-        with a single ``area_id`` parameter and suggests ``area_id=""`` to
-        clear it — advice this tool has no parameter for.
-        """
-        unique = self._unique_area_ids(area_ids)
-        areas = await self._list_area_registry(context={"areas": unique})
-        known: set[str] = {
-            area["area_id"]
-            for area in areas
-            if isinstance(area, dict) and isinstance(area.get("area_id"), str)
-        }
-        unknown = [area_id for area_id in unique if area_id not in known]
-        if unknown:
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    "areas contains area IDs that do not exist in the area "
-                    f"registry: {', '.join(repr(a) for a in unknown)}",
-                    context={"areas": unique, "unknown_area_ids": unknown},
-                    suggestions=[
-                        "Use ha_list_floors_areas() to list valid area IDs.",
-                        "Omit areas to leave area assignments unchanged.",
-                        f"Available area_ids: {sorted(known)}",
-                    ],
+    async def _areas_core_knows(self, area_ids: list[str]) -> list[str]:
+        """The IDs Core has the areas under. Refuse empty ones, and have Core's
+        own area tool refuse each unknown one, before the label is written.
+        Without the component nothing is asked here: ``_add_label_to_one_area``
+        names an unknown area once the label is written."""
+        known: list[str] = []
+        problems: list[dict[str, Any]] = []
+        for area_id in self._unique_area_ids(area_ids):
+            try:
+                answer = await ask_core_tool(
+                    self._client,
+                    "config__get_area_settings",
+                    {"area_id": area_id},
+                    "Failed to find the area",
+                    ["Use ha_list_floors_areas() to list valid area IDs."],
                 )
-            )
+            except ToolError as refusal:
+                problem = self._parsed_structured_error(refusal)
+                code = ErrorCode.RESOURCE_NOT_FOUND
+                if problem is None or problem["error"].get("code") != code:
+                    raise  # no answer about this area
+                problems.append(problem)
+            else:  # Core finds an ID with spaces around it too
+                known.append(answer["result"]["area_id"] if answer else area_id)
+        raise_problems(problems)
+        return known
 
     async def _snapshot_areas_before_assign(self, area_ids: list[str]) -> None:
         """Best-effort pre-write snapshot of each target area (label restore
@@ -276,11 +238,10 @@ class LabelTools:
         return None
 
     async def _confirm_area_has_label(
-        self, label_id: str, area_id: str, update_result: dict[str, Any]
+        self, label_id: str, area_id: str, updated: dict[str, Any]
     ) -> bool:
-        """True when the update envelope or a fresh list contains ``label_id``."""
-        result = update_result.get("result")
-        if label_id in _string_labels(result if isinstance(result, dict) else None):
+        """True when the updated area or a fresh list contains ``label_id``."""
+        if label_id in _string_labels(updated):
             return True
         areas = await self._list_area_registry(
             context={"label_id": label_id, "area_id": area_id}
@@ -386,28 +347,27 @@ class LabelTools:
                 self._raise_area_label_assign_failure(
                     label_id=label_id,
                     area_id=area_id,
-                    message=f"area_id={area_id!r} does not exist in the area registry.",
+                    message=(
+                        f"area_id={area_id!r} does not exist in the area registry."
+                        f"{install_hint_if_absent(self._client)}"
+                    ),
                     assigned=assigned,
                 )
             current = _string_labels(area)
             if label_id in current:
                 return
-            update = await self._client.send_websocket_message(
-                {
-                    "type": "config/area_registry/update",
-                    "area_id": area_id,
-                    "labels": [*current, label_id],
-                }
-            )
-            if not update.get("success"):
-                self._raise_area_label_assign_failure(
-                    label_id=label_id,
-                    area_id=area_id,
-                    message=(
-                        f"Failed to assign label {label_id!r} to area {area_id!r}: "
-                        f"{update.get('error', 'Unknown error')}"
-                    ),
-                    assigned=assigned,
+            try:
+                update = await self._client.run_ws_command(
+                    {
+                        "type": "config/area_registry/update",
+                        "area_id": area_id,
+                        "labels": [*current, label_id],
+                    }
+                )
+            except HomeAssistantCommandError as refusal:
+                # _reraise_assign_failure adds the partial progress.
+                raise_core_refusal(
+                    f"Failed to assign label {label_id!r} to area {area_id!r}", refusal
                 )
             if not await self._confirm_area_has_label(label_id, area_id, update):
                 self._raise_area_label_assign_failure(
@@ -508,7 +468,7 @@ class LabelTools:
             await self._require_existing_label(label_id, name)
         parsed_areas = self._parse_areas_param(areas)
         if parsed_areas:
-            await self._require_areas_exist(parsed_areas)
+            parsed_areas = await self._areas_core_knows(parsed_areas)
         return parsed_areas
 
     def _build_label_set_message(
@@ -538,12 +498,11 @@ class LabelTools:
 
     async def _label_set_success_response(
         self,
-        result: dict[str, Any],
+        label_data: dict[str, Any],
         action: str,
         label_id: str | None,
         parsed_areas: list[str] | None,
     ) -> dict[str, Any]:
-        label_data = result.get("result", {})
         action_past = "created" if action == "create" else "updated"
         resolved_id = label_data.get("label_id") or label_id
         assigned_areas = await self._apply_label_to_requested_areas(
@@ -752,23 +711,12 @@ class LabelTools:
             action, message = self._build_label_set_message(
                 name, label_id, color, icon, description
             )
-            result = await self._client.send_websocket_message(message)
-            if result.get("success"):
-                return await self._label_set_success_response(
-                    result, action, label_id, parsed_areas
-                )
-            suggestions = [
-                "Use ha_config_get_label() to see the existing labels and their IDs"
-            ]
-            if action == "create" and name is None:
-                suggestions.insert(
-                    0, "Pass name to create a label, or label_id to update one"
-                )
-            raise_core_refusal(
-                f"Failed to {action} label",
-                result,
-                context={"name": name, "label_id": label_id},
-                suggestions=suggestions,
+            try:
+                stored = await self._client.run_ws_command(message)
+            except HomeAssistantCommandError as refusal:
+                self._raise_label_write_refusal(action, name, label_id, refusal)
+            return await self._label_set_success_response(
+                stored, action, label_id, parsed_areas
             )
 
         except ToolError:
@@ -785,7 +733,27 @@ class LabelTools:
                 ],
             )
             return None  # unreachable: exception_to_structured_error raises
-        return None  # py/mixed-returns: explicit terminal; error handlers above always raise (NoReturn), unreachable
+
+    @staticmethod
+    def _raise_label_write_refusal(
+        action: str,
+        name: str | None,
+        label_id: str | None,
+        refusal: HomeAssistantCommandError,
+    ) -> NoReturn:
+        suggestions = [
+            "Use ha_config_get_label() to see the existing labels and their IDs"
+        ]
+        if action == "create" and name is None:
+            suggestions.insert(
+                0, "Pass name to create a label, or label_id to update one"
+            )
+        raise_core_refusal(
+            f"Failed to {action} label",
+            refusal,
+            context={"name": name, "label_id": label_id},
+            suggestions=suggestions,
+        )
 
     @tool(
         name="ha_config_remove_label",
@@ -838,30 +806,26 @@ class LabelTools:
                 "label_id": label_id,
             }
 
-            result = await self._client.send_websocket_message(message)
-
-            if result.get("success"):
-                return {
-                    "success": True,
-                    "label_id": label_id,
-                    "message": f"Successfully deleted label: {label_id}",
-                }
-            context = {"label_id": label_id}
-            if result.get("error_code") == "invalid_info":
-                raise_tool_error(
-                    create_error_response(
-                        ErrorCode.RESOURCE_NOT_FOUND,
-                        f"Label not found: {label_id}",
-                        context={**context, "ha_error_code": result.get("error_code")},
-                        suggestions=[
-                            "Use ha_config_get_label() without label_id to see all labels",
-                        ],
-                    )
-                )
-            raise_core_refusal("Failed to delete label", result, context=context)
+            await self._client.run_ws_command(message)
+            return {
+                "success": True,
+                "label_id": label_id,
+                "message": f"Successfully deleted label: {label_id}",
+            }
 
         except ToolError:
             raise
+        except HomeAssistantCommandError as refusal:
+            context = {"label_id": label_id}
+            if refusal.code == "invalid_info":
+                raise_core_refusal(
+                    f"Failed to delete label {label_id!r}",
+                    refusal,
+                    context,
+                    ["Use ha_config_get_label() without label_id to see all labels"],
+                    code=ErrorCode.RESOURCE_NOT_FOUND,
+                )
+            raise_core_refusal("Failed to delete label", refusal, context=context)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error removing label {label_id!r}: {e}")
             exception_to_structured_error(

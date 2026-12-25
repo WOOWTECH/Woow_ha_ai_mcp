@@ -539,20 +539,6 @@ class HomeAssistantWebSocketClient(CommandCollectingMixin):
         Subsequent event deliveries arrive as
         ``{"id": N, "type": "event", "event": {...}}`` with the same ``id``.
 
-        The previous implementation called ``send_command`` (which discards
-        the message_id it generated) and then looked for
-        ``response["result"]["subscription"]``, a field HA does not send.
-        That branch never matched, so this function always raised
-        ``"Failed to get subscription ID"`` — even though the underlying
-        subscription on HA's side WAS established. The ``WebSocketListenerService``
-        treated the raised exception as a startup failure and left
-        ``_listener_started = False``, so every device-control call
-        repeatedly retried (and re-failed) and ``OperationManager.process_state_change``
-        was never invoked, leaving every async operation in PENDING until
-        ``OperationManager.get_operation`` flipped it to TIMEOUT after
-        the 10s ``timeout_ms`` budget. Surfaced during PR #1375 HAOS log
-        audit (3x "Failed to get subscription ID" per bulk-control test).
-
         Args:
             event_type: Specific event type to subscribe to (None for all)
 
@@ -611,9 +597,7 @@ class HomeAssistantWebSocketClient(CommandCollectingMixin):
         if response.get("type") == "result" and response.get("success"):
             return message_id
 
-        raise HomeAssistantCommandError.from_ws_error(
-            response.get("error", {}), "subscribe_events failed"
-        )
+        raise HomeAssistantCommandError.from_ws_error(response.get("error", {}))
 
     async def unsubscribe_events(self, subscription_id: int) -> None:
         """Release a subscription previously returned by ``subscribe_events``.
@@ -875,9 +859,7 @@ class HomeAssistantWebSocketClient(CommandCollectingMixin):
             return message_id, queue
 
         self._state.unregister_subscription_queue(message_id)
-        raise HomeAssistantCommandError.from_ws_error(
-            response.get("error", {}), f"subscribe_command({command_type!r}) failed"
-        )
+        raise HomeAssistantCommandError.from_ws_error(response.get("error", {}))
 
     async def release_subscription(self, subscription_id: int) -> None:
         """Release a subscription by its command's id, from a ``finally``.
@@ -1138,7 +1120,7 @@ class WebSocketManager:
             ws_url = settings.homeassistant_url
             ws_token = settings.homeassistant_token
         # Key on the EFFECTIVE verification mode: a caller passing the
-        # resolved settings default (send_websocket_message) must share
+        # resolved settings default (run_ws_command) must share
         # the pooled connection with callers that omit the argument
         # (listener, store, installer) — only a genuine override such as
         # verify_ssl=False gets its own isolated connection.

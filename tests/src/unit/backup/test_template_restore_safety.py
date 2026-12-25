@@ -21,10 +21,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import label_registry as lr
 
+from ha_mcp import backup_flow_helpers, config
 from ha_mcp import backup_manager as bm
-from ha_mcp import config
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
-from ha_mcp.tools import config_entry_flow
 
 from .._backup_core import SnapshotClock, add_label, snapshot_of
 from .._backup_core import backup_settings as backup_settings
@@ -67,7 +66,7 @@ def _then_unreachable(
     monkeypatch: pytest.MonkeyPatch, client: HomeAssistantClient
 ) -> None:
     """Home Assistant stops answering once the options flow has run."""
-    native = config_entry_flow.restore_config_entry_options
+    native = backup_flow_helpers.restore_config_entry_options
     unreachable = refused_url()
 
     async def restore_then_go_away(*args: Any, **kwargs: Any) -> Any:
@@ -77,7 +76,7 @@ def _then_unreachable(
             client.base_url = unreachable
 
     monkeypatch.setattr(
-        config_entry_flow, "restore_config_entry_options", restore_then_go_away
+        backup_flow_helpers, "restore_config_entry_options", restore_then_go_away
     )
 
 
@@ -253,7 +252,8 @@ async def test_serialized_restores_capture_immediate_predecessor(
     # The second restore has asked for the guard the first one holds.
     await asyncio.wait_for(attempts.get(), 2)
     held.release.set()
-    _, result = await asyncio.wait_for(asyncio.gather(one, two), 5)
+    await asyncio.wait_for(asyncio.gather(one, two), 5)
+    result = two.result()
 
     assert stored_state(manager, result["safety_backup"]) == state_template("first")
     assert template_entry.options["state"] == state_template("second")

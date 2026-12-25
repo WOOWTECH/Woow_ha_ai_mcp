@@ -13,6 +13,7 @@ from homeassistant.components.homeassistant import exposed_entities as core_expo
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools.tools_entities import EntityTools
@@ -24,7 +25,11 @@ pytestmark = pytest.mark.usefixtures("core_registries")
 
 
 @pytest.fixture
-def tools(component_core_client: HomeAssistantClient) -> EntityTools:
+async def tools(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> EntityTools:
+    # Serves Core's own settings tool.
+    assert await async_setup_component(hass, "llm", {})
     return EntityTools(component_core_client)
 
 
@@ -135,7 +140,7 @@ async def test_sensor_options_cores_settings_tool_refuses_are_not_stored(
         )
     )
 
-    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
+    assert body["error"]["code"] == "VALIDATION_FAILED"
     stored = stored_entry(entity_registry, entry.entity_id)
     assert "sensor" not in stored.options
     assert stored.name is None

@@ -107,8 +107,13 @@ class Spies(NamedTuple):
     """Call-through spies on the client: Core still answers every call."""
 
     ws: AsyncMock
+    collected: AsyncMock
     services: AsyncMock
     requests: AsyncMock
+
+    def assert_no_command(self) -> None:
+        self.ws.assert_not_awaited()
+        self.collected.assert_not_awaited()
 
 
 @pytest.fixture
@@ -116,9 +121,14 @@ def sent(core_client: HomeAssistantClient) -> Iterator[Spies]:
     with (
         patch.object(
             core_client,
-            "send_websocket_message",
-            wraps=core_client.send_websocket_message,
+            "run_ws_command",
+            wraps=core_client.run_ws_command,
         ) as ws,
+        patch.object(
+            core_client,
+            "collect_ws_command",
+            wraps=core_client.collect_ws_command,
+        ) as collected,
         patch.object(
             core_client, "call_service", wraps=core_client.call_service
         ) as services,
@@ -126,7 +136,7 @@ def sent(core_client: HomeAssistantClient) -> Iterator[Spies]:
             core_client, "guarded_request", wraps=core_client.guarded_request
         ) as requests,
     ):
-        yield Spies(ws, services, requests)
+        yield Spies(ws, collected, services, requests)
 
 
 class TestServiceMode:
@@ -143,13 +153,13 @@ class TestServiceMode:
         monkeypatch.setattr(settings, "enable_snapshot_actions", False)
 
         with pytest.raises(ToolError) as excinfo:
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 domain=domain, service=service
             )
 
         assert "enable_snapshot_actions=false" in error_of(excinfo)["message"]
         sent.services.assert_not_awaited()
-        sent.ws.assert_not_awaited()
+        sent.assert_no_command()
 
     async def test_backup_read_only_refuses_service(
         self,
@@ -161,7 +171,7 @@ class TestServiceMode:
         monkeypatch.setattr(settings, "backup_read_only", True)
 
         with pytest.raises(ToolError) as excinfo:
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 domain="hassio", service="restore_full"
             )
 
@@ -181,7 +191,7 @@ class TestServiceMode:
         restarted: list[ServiceCall] = []
         hass.services.async_register("hassio", "addon_restart", restarted.append)
 
-        result = await ServiceTools(core_client, None).ha_call_service(
+        result = await ServiceTools(core_client).ha_call_service(
             domain="hassio", service="addon_restart", data={"addon": "core_ssh"}
         )
 
@@ -206,12 +216,12 @@ class TestWsCommandMode:
         monkeypatch.setattr(settings, "enable_snapshot_actions", False)
 
         with pytest.raises(ToolError) as excinfo:
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 ws_command=command, data=data
             )
 
         assert "enable_snapshot_actions=false" in error_of(excinfo)["message"]
-        sent.ws.assert_not_awaited()
+        sent.assert_no_command()
 
     async def test_backup_read_only_refuses_write(
         self,
@@ -223,12 +233,12 @@ class TestWsCommandMode:
         monkeypatch.setattr(settings, "backup_read_only", True)
 
         with pytest.raises(ToolError) as excinfo:
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 ws_command="backup/generate"
             )
 
         assert "backup_read_only=true" in error_of(excinfo)["message"]
-        sent.ws.assert_not_awaited()
+        sent.assert_no_command()
 
     @pytest.mark.parametrize(("command", "data"), SNAPSHOT_READ_WS)
     async def test_backup_read_only_allows_listing(
@@ -243,12 +253,12 @@ class TestWsCommandMode:
     ) -> None:
         monkeypatch.setattr(settings, "backup_read_only", True)
 
-        result = await ServiceTools(core_client, None).ha_call_service(
+        result = await ServiceTools(core_client).ha_call_service(
             ws_command=command, data=data
         )
 
         assert result["success"] is True
-        sent.ws.assert_awaited_once_with({"type": command, **(data or {})}, listen=0)
+        sent.collected.assert_awaited_once_with({"type": command, **(data or {})}, 0)
 
     @pytest.mark.parametrize(("command", "data"), SNAPSHOT_DELETE_WS)
     async def test_snapshot_delete_always_redirects_to_ha_manage_backup(
@@ -260,14 +270,14 @@ class TestWsCommandMode:
         data: dict[str, Any],
     ) -> None:
         with pytest.raises(ToolError) as excinfo:
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 ws_command=command, data=data
             )
 
         error = error_of(excinfo)
         assert "deletion is only available" in error["message"]
         assert "ha_manage_backup(scope='snapshot'" in error["suggestion"]
-        sent.ws.assert_not_awaited()
+        sent.assert_no_command()
 
     async def test_non_backup_supervisor_endpoint_is_not_gated(
         self,
@@ -282,7 +292,7 @@ class TestWsCommandMode:
         # Supervisor has no such endpoint. Its own refusal proves this similarly
         # named path made it through the backup gate.
         with pytest.raises(ToolError):
-            await ServiceTools(core_client, None).ha_call_service(
+            await ServiceTools(core_client).ha_call_service(
                 ws_command="supervisor/api",
                 data={"endpoint": "/backups_report", "method": "get"},
             )
@@ -312,7 +322,7 @@ class TestCodeModeBridges:
         )
 
         assert "enable_snapshot_actions=false" in result["error"]
-        sent.ws.assert_not_awaited()
+        sent.assert_no_command()
 
     @pytest.mark.parametrize(
         "message",
@@ -343,6 +353,38 @@ class TestCodeModeBridges:
         )
 
         assert "ha_manage_backup(scope='snapshot'" in result["error"]
+        sent.assert_no_command()
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            {
+                "type": "backup/config/update",
+                "retention": {"copies": 1, "days": None},
+            },
+            {
+                "type": "hassio/update/config/update",
+                "add_on_backup_retain_copies": 1,
+            },
+        ],
+        ids=["automatic-backups", "app-update-backups"],
+    )
+    async def test_ws_send_refuses_a_retention_change_while_deletion_is_off(
+        self,
+        settings: Settings,
+        core_client: HomeAssistantClient,
+        sent: Spies,
+        monkeypatch: pytest.MonkeyPatch,
+        message: dict[str, Any],
+    ) -> None:
+        """Home Assistant deletes the backups a lower number no longer keeps."""
+        monkeypatch.setattr(settings, "enable_snapshot_delete", False)
+
+        result = await run_custom_tool(
+            core_client, monkeypatch, f"await ws_send({message!r})"
+        )
+
+        assert "enable_snapshot_delete" in result["error"]
         sent.ws.assert_not_awaited()
 
     async def test_ws_send_allows_snapshot_listing_under_backup_read_only(

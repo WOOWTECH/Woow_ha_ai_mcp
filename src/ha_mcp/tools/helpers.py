@@ -22,7 +22,7 @@ from ..client.rest_client import (
     HomeAssistantAuthError,
 )
 from ..client.websocket_client import HomeAssistantWebSocketClient
-from ..client_error_responses import core_error_code, create_client_error_response
+from ..client_error_responses import create_client_error_response
 from ..errors import (
     TOOL_ERROR_LOG_LEVEL,
     ErrorCode,
@@ -320,7 +320,7 @@ def validate_identifier_not_empty(
 
 
 # Opens the error suggestion that carries the best-practice checker's warnings;
-# on gated write tools the visibility scan leaves that suggestion out, as it does
+# on config write tools the visibility scan leaves that suggestion out, as it does
 # the result's warnings.
 BP_WARNINGS_SUGGESTION_PREFIX = "Config had best-practice issues that may be related: "
 
@@ -655,49 +655,6 @@ async def get_entity_state_or_none(
     return state
 
 
-def ws_failure_code(result: dict[str, Any]) -> ErrorCode:
-    """The HA-MCP code for a failed WebSocket reply, by Core's own error code
-    (:func:`core_error_code`)."""
-    code = result.get("error_code")
-    return core_error_code(
-        code if isinstance(code, str) else None,
-        translation_domain=result.get("translation_domain"),
-        translation_key=result.get("translation_key"),
-    )
-
-
-_CLIENT_REFUSAL_PREFIX = re.compile(
-    r"^(?:Command failed|subscribe_command\('[^']*'\) failed): "
-)
-
-
-def core_error_message(error: object) -> str:
-    """Core's error text without the prefix the WebSocket client puts on a
-    refused command or subscription (a result's ``error`` or the raised
-    ``HomeAssistantCommandError``)."""
-    return _CLIENT_REFUSAL_PREFIX.sub("", str(error), count=1)
-
-
-def raise_core_refusal(
-    what: str,
-    result: dict[str, Any],
-    context: dict[str, Any] | None = None,
-    suggestions: list[str] | None = None,
-    suffix: str = "",
-) -> NoReturn:
-    """Raise a failed WebSocket command as ``{what}: <error>{suffix}``, the
-    error without the client's prefix, coded by :func:`ws_failure_code` with
-    Core's own code kept as ``ha_error_code``."""
-    raise_tool_error(
-        create_error_response(
-            ws_failure_code(result),
-            f"{what}: {core_error_message(result.get('error', 'Unknown error'))}{suffix}",
-            suggestions=suggestions,
-            context={**(context or {}), "ha_error_code": result.get("error_code")},
-        )
-    )
-
-
 async def read_or_warn[T](
     read: Awaitable[T], default: T, warnings: list[str], what: str
 ) -> T:
@@ -711,27 +668,9 @@ async def read_or_warn[T](
         return await read
     except HomeAssistantCommandError as err:
         warnings.append(
-            f"Could not read {what}: {core_error_message(err)} "
-            f"(Core code: {err.code or 'none'})"
+            f"Could not read {what}: {err} (Core code: {err.code or 'none'})"
         )
         return default
-
-
-def raise_entity_refusal(
-    what: str,
-    result: dict[str, Any],
-    entity_id: str,
-    suggestions: list[str] | None = None,
-) -> NoReturn:
-    """:func:`raise_core_refusal` for a command on one entity; when Core does
-    not know the entity, the caller is also told how to find a valid id."""
-    unknown = result.get("error_code") == "not_found"
-    raise_core_refusal(
-        what,
-        result,
-        {"entity_id": entity_id},
-        ["Use ha_search() to find valid entity IDs"] if unknown else suggestions,
-    )
 
 
 def refuse_blank_name(name: str | None, context: dict[str, Any]) -> None:

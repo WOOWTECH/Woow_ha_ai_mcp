@@ -22,7 +22,7 @@ from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 from ha_mcp.tools.tools_zones import ZoneTools
 
 from .._backup_target_identity_core import create_named, entity_of, move_entity
-from .._command_faults import dropped_on, pooled_socket
+from .._command_faults import dropped_on, pooled_socket, registry_lookup_failing
 from .._helper_tool_core import set_up
 from .._helper_tool_core import tools as tools
 from .._zone_icon_core import icon_of
@@ -30,9 +30,8 @@ from .._zone_icon_core import icon_of
 
 async def stored(client: HomeAssistantClient, helper_type: str, item_id: str) -> Any:
     """The stored item ``item_id`` as ``<type>/list`` lists it."""
-    listed = await client.send_websocket_message({"type": f"{helper_type}/list"})
-    assert listed["success"], listed
-    return next(i for i in listed_items(listed["result"]) if i["id"] == item_id)
+    listed = await client.run_ws_command({"type": f"{helper_type}/list"})
+    return next(i for i in listed_items(listed) if i["id"] == item_id)
 
 
 async def test_a_created_zone_named_home_is_named_by_its_own_entity_id(
@@ -139,11 +138,10 @@ async def test_an_update_without_its_entity_names_what_was_not_applied(
     """The entity's registry entry was removed: the area cannot be applied.
     A tag update is never waited on, so a missing entity is no reason for it."""
     await set_up(hass, helper_type)
-    created = await core_client.send_websocket_message(
+    created = await core_client.run_ws_command(
         {"type": f"{helper_type}/create", **fields}
     )
-    assert created["success"], created
-    item_id = created["result"]["id"]
+    item_id = created["id"]
     entity_registry.async_remove(entity_of(entity_registry, helper_type, item_id))
     hall = area_registry.async_create("Hall")
 
@@ -161,10 +159,9 @@ async def test_a_failed_registry_read_on_tag_update_is_a_warning(
     """Even with no registry field given, the missing entity_id is named.
     Without ``config`` Core refuses the registry read as an unknown command."""
     assert await async_setup_component(hass, "tag", {})
-    created = await core_client.send_websocket_message(
+    await core_client.run_ws_command(
         {"type": "tag/create", "tag_id": "abc-1", "name": "Front door"}
     )
-    assert created["success"], created
 
     result = await HelperConfigTools(core_client).ha_config_set_helper(
         helper_type="tag", helper_id="abc-1", name="Front", wait=False
@@ -188,6 +185,22 @@ async def test_an_icon_core_s_schema_declares_stays_in_the_stored_item(
     item = await stored(component_core_client, "input_boolean", "lamp")
     assert item["icon"] == "mdi:lamp"
     assert icon_of(er.async_get(hass), result["entity_id"]) is None
+
+
+async def test_a_refused_check_for_a_hiding_registry_icon_is_a_warning(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    """The icon is stored, but may stay invisible under the entity's own."""
+    await set_up(hass, "input_boolean")
+
+    with registry_lookup_failing(hass):
+        result = await HelperConfigTools(component_core_client).ha_config_set_helper(
+            helper_type="input_boolean", name="Lamp", icon="mdi:lamp", wait=False
+        )
+
+    item = await stored(component_core_client, "input_boolean", "lamp")
+    assert item["icon"] == "mdi:lamp"
+    assert any("hides the stored one" in w for w in result["warnings"])
 
 
 async def test_without_the_component_an_icon_goes_to_the_entity_registry(

@@ -546,14 +546,14 @@ async def test_an_edit_backups_diff_carries_no_webhook_id(
 
 async def test_a_diff_whose_blueprint_no_longer_renders_withholds_its_inputs_and_says_why(
     hass: HomeAssistant,
-    core_client: HomeAssistantClient,
+    component_core_client: HomeAssistantClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Which blueprint the backup was built from stays readable."""
     backup = await _edited_with_a_backup(
         hass,
-        core_client,
+        component_core_client,
         monkeypatch,
         tmp_path / "backups",
         _from_blueprint("test/webhook.yaml"),
@@ -567,7 +567,7 @@ async def test_a_diff_whose_blueprint_no_longer_renders_withholds_its_inputs_and
     await hass.services.async_call("automation", "reload", blocking=True)
 
     text, diff = await _call(
-        core_client,
+        component_core_client,
         monkeypatch,
         "ha_manage_backup",
         {"scope": "edits", "action": "diff", "backup_name": backup},
@@ -738,26 +738,26 @@ async def test_a_config_breaking_two_rules_is_told_both(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """One round trip each would make the caller fix the list, then be refused again."""
-    await automation_tools(hass, core_client, monkeypatch)
-    trigger = {"trigger": "webhook", "webhook_id": REDACTED_SET}
+    await script_tools(hass, core_client, monkeypatch)
+    wait = {"trigger": "webhook", "webhook_id": REDACTED_SET}
 
     text, _ = await _call(
         core_client,
         monkeypatch,
-        "ha_config_set_automation",
+        "ha_config_set_script",
         {
+            "script_id": "two_problems",
             "config": {
                 "alias": "Two problems",
-                "triggers": {"item": trigger},
-                "actions": [{"stop": "done"}],
+                "sequence": {"item": {"wait_for_trigger": [wait]}},
             },
             "MandatoryBPS": False,
         },
         refused=True,
     )
 
-    assert "triggers.item.webhook_id" in text
-    assert "'triggers' as {" in text
+    assert "sequence.item.wait_for_trigger[0].webhook_id" in text
+    assert "'sequence' as {" in text
 
 
 async def test_cores_list_of_registered_webhooks_carries_no_webhook_id(

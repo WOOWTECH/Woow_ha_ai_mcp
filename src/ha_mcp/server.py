@@ -88,7 +88,7 @@ class HomeAssistantSmartMCPServer:
     """Home Assistant MCP Server with smart tools and fuzzy search.
 
     Uses lazy initialization to improve startup time:
-    - Client, smart_tools, device_tools are created on first access
+    - Client and smart_tools are created on first access
     - Tool modules are discovered at startup but imported when first called
     """
 
@@ -106,7 +106,6 @@ class HomeAssistantSmartMCPServer:
 
         # Lazy initialization placeholders
         self._smart_tools: Any = None
-        self._device_tools: Any = None
         self._tools_registry: ToolsRegistry | None = None
         # Populated by _apply_settings_visibility from tool_config.json on startup
         self._user_pinned_tools: list[str] = []
@@ -159,16 +158,6 @@ class HomeAssistantSmartMCPServer:
             self._smart_tools = create_smart_search_tools(self.client)
             logger.debug("Lazily created SmartSearchTools")
         return self._smart_tools
-
-    @property
-    def device_tools(self) -> Any:
-        """Lazily create and return the device control tools."""
-        if self._device_tools is None:
-            from .tools.device_control import create_device_control_tools
-
-            self._device_tools = create_device_control_tools(self.client)
-            logger.debug("Lazily created DeviceControlTools")
-        return self._device_tools
 
     @property
     def tools_registry(self) -> ToolsRegistry:
@@ -672,24 +661,10 @@ class HomeAssistantSmartMCPServer:
         (consults ``strict_bps_effective()`` per call), so a toggle applies
         live in standalone-HTTP/embedded mode like ``read_only_mode``
         (other modes pick it up on restart).
-
-        Also emits a startup WARNING when the child flag is on while its
-        parent (``enable_mandatory_bps``) is off: strict mode is inert in
-        that configuration, and env-var users (Docker, uvx, pip) would
-        otherwise have no signal that their strict toggle does nothing.
-        Precedent: the lite-docstrings warning.
         """
-        from .strict_bps import StrictBpsMiddleware
+        from .strict_bps import StrictBpsMiddleware, warn_about_strict_bps_settings
 
-        if self.settings.enable_strict_mandatory_bps and (
-            not self.settings.enable_mandatory_bps
-        ):
-            logger.warning(
-                "ENABLE_STRICT_MANDATORY_BPS is on but ENABLE_MANDATORY_BPS is "
-                "off — strict best-practices mode is INERT. The strict gate only "
-                "engages when the mandatory-BPS master switch is also on. Enable "
-                "ENABLE_MANDATORY_BPS to activate the acknowledgment gate."
-            )
+        warn_about_strict_bps_settings(self.settings)
 
         # Unfiltered catalog lookup so the gate can pass through calls to
         # gate-map tools that never registered (e.g. ha_config_set_yaml with

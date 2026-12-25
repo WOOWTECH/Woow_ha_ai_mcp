@@ -66,9 +66,9 @@ from ha_mcp._vendor.fastmcp.server.middleware.middleware import (
 
 from ..errors import ErrorCode, create_entity_not_found_error, create_error_response
 from ..renamed_tools import current_tool_name
-from ..strict_bps import STRICT_BPS_GATED_TOOLS
+from ..strict_bps import BPS_CONTENT_TOOLS
 from ..tool_dispatch import CALL_PROXY_META_TOOLS, coerce_proxy_arguments
-from ..tools.component_devices import device_list_reply
+from ..tools.component_devices import device_list_rows
 from ..tools.helpers import raise_tool_error
 from . import resolver
 from .hidden_matcher import (
@@ -699,13 +699,13 @@ class VisibilityOutboundEnforcement(_VisibilityEnforcementBase):
     ) -> Any:
         """Run the tool; refuse if its output (or a tool error) names a hidden id."""
         args = context.message.arguments or {}
-        # A gated write tool attaches the server's own best-practices text to its
+        # A config write tool attaches the server's own best-practices text to its
         # result, and can attach it to its errors: the bundled guide, which
         # ``ha_get_skill_guide`` serves ungated, and the checker's warnings. Their
         # fixed examples name entities (``light.bedroom``) that are not this
         # install's; the variables-order warning also repeats key names from the
         # config being written.
-        guide = _GUIDE_KEYS if name in STRICT_BPS_GATED_TOOLS else ()
+        guide = _GUIDE_KEYS if name in BPS_CONTENT_TOOLS else ()
         try:
             result = await call_next(context)
         except ToolError as exc:
@@ -754,10 +754,10 @@ async def _refresh_hidden_set(client: Any) -> HiddenMatcher:
     """
     coros: list[Any] = [
         client.get_states(),
-        client.send_websocket_message({"type": "config/entity_registry/list"}),
-        device_list_reply(client),
-        client.send_websocket_message({"type": "config/area_registry/list"}),
-        client.send_websocket_message({"type": "config_entries/get"}),
+        client.run_ws_command({"type": "config/entity_registry/list"}),
+        device_list_rows(client),
+        client.run_ws_command({"type": "config/area_registry/list"}),
+        client.run_ws_command({"type": "config_entries/get"}),
     ]
     fetched = await asyncio.gather(*coros, return_exceptions=True)
     # In this order: with Home Assistant down, the component fails too, and the
@@ -782,11 +782,10 @@ async def _refresh_hidden_set(client: Any) -> HiddenMatcher:
     )
 
 
-def _listed_rows(reply: Any) -> list[Any]:
-    """The rows of a list read; a refused or malformed one raises like any
-    other failed fetch."""
-    rows = reply.get("result") if isinstance(reply, dict) else None
-    if not (reply.get("success") and isinstance(rows, list)):
+def _listed_rows(rows: Any) -> list[Any]:
+    """The rows of a list read; a malformed one raises like any other failed
+    fetch."""
+    if not isinstance(rows, list):
         raise VisibilityDataUnavailable("registry or entry list unusable")
     return rows
 
@@ -799,12 +798,12 @@ def _place_names(devices: Any, areas: Any, entries: Any) -> set[str]:
     told from its device's.
     """
     names: set[str] = set()
-    for reply, keys in (
+    for listed, keys in (
         (devices, ("name", "name_by_user")),
         (areas, ("name",)),
         (entries, ("title",)),
     ):
-        for row in _listed_rows(reply):
+        for row in _listed_rows(listed):
             if isinstance(row, dict):
                 names.update(v for k in keys if isinstance(v := row.get(k), str))
     return names
@@ -914,6 +913,13 @@ async def active_identifier_aliases(
     whose last-good config and hidden set it shares: the config-file check
     that asks has no later gate to catch an unloadable config.
     """
+    matcher = await enforced_matcher(client, tool_name)
+    return matcher.identifier_aliases if matcher else None
+
+
+async def enforced_matcher(client: Any, tool_name: str) -> HiddenMatcher | None:
+    """The hidden-set matcher while enforce mode is active; refuses the call
+    when it cannot be established."""
     config = await _load_config_or_last_good(tool_name)
     if config is None:
         _raise_enforced(tool_name, _CONFIG_LOAD_FAILED_REASON)
@@ -923,7 +929,7 @@ async def active_identifier_aliases(
         matcher = await _hidden_cache.get(config, client)
     except VisibilityDataUnavailable:
         _raise_enforced(tool_name, _FAIL_CLOSED_REASON)
-    return matcher.identifier_aliases
+    return matcher
 
 
 def refuse_hidden_config_file(tool_name: str) -> NoReturn:
