@@ -61,7 +61,7 @@ from .service_response import (
 )
 from .tool_hints import write_hints
 from .util_helpers import (
-    _SERVICE_TO_STATE,
+    SERVICE_TO_STATE,
     is_single_entity_target,
 )
 from .ws_waiters import wait_for_state_change
@@ -270,18 +270,10 @@ class ServiceTools(EventCallMixin):
                 f"did not respond within the timeout period. The operation is likely "
                 f"still running in the background."
             ),
-            "warnings": [
-                "Response timed out. This is normal for long-running services "
-                f"like updates or firmware installs. Use ha_get_state('{entity_id}') "
-                "to check the current status."
-                if entity_id
-                else "Response timed out. This is normal for long-running services. "
-                "The service was dispatched and may still be executing."
-            ],
         }
         if return_response:
             response["service_response"] = None
-            response["warnings"].append(COMPONENT_RESPONSE_UNCONFIRMED_WARNING)
+            response["warnings"] = [COMPONENT_RESPONSE_UNCONFIRMED_WARNING]
         return response
 
     async def _validate_entity_before_wait(self, entity_id: str | None) -> str | None:
@@ -342,6 +334,7 @@ class ServiceTools(EventCallMixin):
 
         return state_data.get("state") if state_data else None
 
+    @no_component_only
     async def _verify_state_change(
         self,
         entity_id: str,
@@ -361,7 +354,7 @@ class ServiceTools(EventCallMixin):
         post-dispatch-state check.
         """
         try:
-            expected = _SERVICE_TO_STATE.get(service)
+            expected = SERVICE_TO_STATE.get(service)
             new_state = await wait_for_state_change(
                 self._client,
                 entity_id,
@@ -457,24 +450,12 @@ class ServiceTools(EventCallMixin):
         if fields is None and attribute_keys is None:
             return compact_service_result(result, entity_id), []
         warnings: list[str] = []
-        # ``result_attribute_keys`` only takes effect when ``attributes`` is in
-        # the projected ``result_fields`` (or ``result_fields`` is None). Surface
-        # a warning rather than silently ignoring the parameter — mirrors
-        # ha_get_state's attribute_keys_no_effect handling.
-        if (
-            attribute_keys is not None
-            and fields is not None
-            and "attributes" not in fields
-        ):
-            warnings.append(
-                "result_attribute_keys was ignored because 'attributes' is not "
-                "in result_fields. Add 'attributes' to result_fields (or omit "
-                "result_fields) to apply result_attribute_keys."
-            )
         projected: list[dict[str, Any]] = []
         seen_warnings: set[str] = set()
         for record in result:
-            new_record, warn = project_entity_record(record, fields, attribute_keys)
+            new_record, warn = project_entity_record(
+                record, fields, attribute_keys, fields_name="result_fields"
+            )
             projected.append(new_record)
             if warn and warn not in seen_warnings:
                 seen_warnings.add(warn)
@@ -579,8 +560,8 @@ class ServiceTools(EventCallMixin):
                     e,
                     read=command_type in WS_READS,
                     context={"ws_command": command_type},
-                    hint="A radio command that answers once its work is done "
-                    "takes ha_manage_radio(timeout=<seconds>)",
+                    hint="A radio command that answers only when its work is done "
+                    "may need ha_manage_radio(timeout=<seconds>)",
                 )
             exception_to_structured_error(
                 e,
@@ -664,7 +645,7 @@ class ServiceTools(EventCallMixin):
             and (
                 domain == "homeassistant" or domain not in _NON_STATE_CHANGING_DOMAINS
             ),
-            expected_state=_SERVICE_TO_STATE.get(service),
+            expected_state=SERVICE_TO_STATE.get(service),
         )
 
     def _unanswered(
@@ -898,8 +879,9 @@ class ServiceTools(EventCallMixin):
 
         When NOT to use: a dedicated tool that covers the job. It validates the
         request, reports the outcome in its own terms, and stays available where
-        a security policy gates this tool. For example: turn an automation on or
-        off or run it now with ha_config_set_automation (enabled / run_actions);
+        a security policy gates this tool. For example: control lights, covers,
+        locks, climate and other everyday devices with ha_call_assist; turn an
+        automation on or off or run it now with ha_config_set_automation (enabled / run_actions);
         start or stop a script, or run actions, with ha_config_set_script (run /
         run_sequence); activate a scene with ha_config_set_scene (activate);
         manage apps (add-ons) with ha_manage_app; handle updates and Repairs
