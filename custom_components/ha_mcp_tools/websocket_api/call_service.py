@@ -24,6 +24,7 @@ from homeassistant.const import (
     EVENT_CALL_SERVICE,
     EVENT_STATE_CHANGED,
     EVENT_STATE_REPORTED,
+    STATE_OFF,
     STATE_ON,
     TargetKey,
 )
@@ -38,7 +39,7 @@ from homeassistant.core import (
     callback,
     split_entity_id,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.entity_platform import async_get_platforms
@@ -91,8 +92,10 @@ class _Call:
     context: Context
     target: _Target = _Target()
     # Targets whose new state is still awaited -> the state that confirms, or
-    # None when any write does.
+    # None when any write does that passes ``checks``.
     pending: dict[str, str | None] = field(default_factory=dict)
+    # Pending target -> what it must show besides that state.
+    checks: dict[str, Callable[[State], bool]] = field(default_factory=dict)
     settled: asyncio.Event = field(default_factory=asyncio.Event)
     reached_action: bool = False
     changed: dict[str, State] = field(default_factory=dict)
@@ -100,6 +103,9 @@ class _Call:
     def saw_write(self, state: State) -> None:
         """A targeted entity wrote ``state``; settled once all of them did."""
         if state.entity_id not in self.pending:
+            return
+        check = self.checks.get(state.entity_id)
+        if check is not None and not check(state):
             return
         if self.pending[state.entity_id] in (None, state.state):
             del self.pending[state.entity_id]
@@ -121,11 +127,9 @@ async def _call_action(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
         return {"overreach": call.target.overreach}
     targets = call.target.entities or frozenset()
     if msg["confirm"]:
-        call.pending = {
-            entity_id: _confirming_state(hass, entity_id, msg.get("expected_state"))
-            for entity_id in targets
-            if hass.states.get(entity_id) is not None
-        }
+        for entity_id in targets:
+            if hass.states.get(entity_id) is not None:
+                _await_write(hass, call, entity_id, msg.get("expected_state"))
     stop_observing = _observe(hass, call)
     try:
         ok, answer = await _run(hass, call)
@@ -159,10 +163,7 @@ def _refuse_reserved_domain(domain: str) -> None:
     """The component's own services are never callable through it: the server is
     an administrator, and ``get_caller_token`` would open the file services."""
     if domain.strip().lower() == DOMAIN:
-        raise HomeAssistantError(
-            "the ha_mcp_tools domain is not callable through call_action; "
-            "use the dedicated ha_* tools"
-        )
+        raise Unauthorized
 
 
 async def _resolve(hass: HomeAssistant, call: _Call, hidden: frozenset[str]) -> _Target:
@@ -173,7 +174,7 @@ async def _resolve(hass: HomeAssistant, call: _Call, hidden: frozenset[str]) -> 
             return _Target()
         found = async_extract_referenced_entity_ids(hass, wanted)
         excluded = async_extract_excluded_entity_ids(hass, wanted)
-    except HomeAssistantError, probatio.Invalid, TypeError:
+    except HomeAssistantError, probatio.Invalid, TypeError, TimeoutError:
         return _Target()  # Core's tool refuses the same target, in its own words
     domain = call.args["action"].partition(".")[0]
     if every:
@@ -270,7 +271,7 @@ async def _check_render_time(hass: HomeAssistant, value: Any) -> None:
     elif isinstance(value, str) and await Template(
         value, hass
     ).async_render_will_timeout(TEMPLATE_RENDER_TIMEOUT, strict=True):
-        raise HomeAssistantError(f"{value} takes too long to render")
+        raise TimeoutError
 
 
 async def _declares_target(hass: HomeAssistant, action: str) -> bool:
@@ -365,23 +366,32 @@ def _members(hass: HomeAssistant, entity_id: str) -> set[str]:
     return members
 
 
-def _confirming_state(
-    hass: HomeAssistant, entity_id: str, expected: str | None
-) -> str | None:
-    """``expected``, but not "on" for an entity Core gives no on/off state (a
-    climate entity turns on to its HVAC mode)."""
-    if expected != STATE_ON:
-        return expected
+def _await_write(
+    hass: HomeAssistant, call: _Call, entity_id: str, expected: str | None
+) -> None:
+    """Await ``expected``, or any write without it. An entity to which Core
+    gives no on/off state is asked whether it is on if it can tell (a camera is
+    idle when it is off), and confirmed "on" by any write if it cannot (a climate
+    entity turns on to its HVAC mode)."""
+    call.checks.pop(entity_id, None)
     component = hass.data.get(ENTITY_COMPONENTS_KEY, {}).get(
         entity_id.split(".", maxsplit=1)[0]
     )
     entity = component.get_entity(entity_id) if component else None
-    return expected if entity is None or isinstance(entity, ToggleEntity) else None
+    if expected in (STATE_ON, STATE_OFF) and not (
+        entity is None or isinstance(entity, ToggleEntity)
+    ):
+        if hasattr(entity, "is_on"):
+            turned_on = expected == STATE_ON
+            call.checks[entity_id] = lambda _: entity.is_on is turned_on
+            expected = None
+        elif expected == STATE_ON:
+            expected = None
+    call.pending[entity_id] = expected
 
 
 def _observe(hass: HomeAssistant, call: _Call) -> Callable[[], None]:
     """Watch the call's context and targets until the returned stop is called."""
-    awaited = set(call.pending)
 
     @callback
     def reached(event: Event[Any]) -> None:
@@ -400,7 +410,7 @@ def _observe(hass: HomeAssistant, call: _Call) -> Callable[[], None]:
 
     @callback
     def is_awaited(data: Any) -> bool:
-        return data["entity_id"] in awaited
+        return data["entity_id"] in call.pending
 
     stops = [
         hass.bus.async_listen(EVENT_CALL_SERVICE, reached),
@@ -432,7 +442,7 @@ async def _await_states(hass: HomeAssistant, call: _Call, timeout: float) -> Non
     """Wait up to ``timeout`` for the targets still pending."""
     for entity_id, expected in list(call.pending.items()):
         state = hass.states.get(entity_id)
-        if expected is not None and state is not None:
+        if state is not None and (expected is not None or entity_id in call.checks):
             call.saw_write(state)
     if not call.pending:
         return

@@ -280,7 +280,7 @@ missing required live-testing evidence blocks merging, not requesting review.
 | `release-publish.yml` | `workflow_run` after SemVer Release, or manual | Stable container images and MCP registry. |
 | `addon-publish.yml` | Called by `semver-release.yml`, or manual | Home Assistant app publishing. |
 | `deploy.yml` | `workflow_run` after SemVer Release; push to `master` touching the workflow; weekly; or manual with a `ref` | Build the docs site from the `stable` tag (or the dispatched `ref`) and deploy it to GitHub Pages. |
-| `sync-tool-docs.yml` | Push to `master` touching tool sources or `scripts/extract_tools.py`, or manual; this repository only | Regenerate `tools.json`, README, and app `DOCS.md`. |
+| `sync-tool-docs.yml` | Push to `master` touching tool sources or `scripts/extract_tools.py`, or manual; this repository only | Regenerate `tools.json`, README, app `DOCS.md`, and the tool count wherever the docs and the site state it. |
 | `sync-ratchet-baselines.yml` | Push to `master` touching counted sources, `pyproject.toml`, `uv.lock` or `tests/src/unit/native_contract_exceptions.yml`, or manual; this repository only | Lower the module-size, duplicate-code and native-contract baselines, which pull requests only check. |
 | `locale-sync.yml` | Daily or manual | Post-merge translations pushed directly to `master`. |
 | `dev-ha-env.yml` | Manual, forks only | Live throwaway HA (Docker or HAOS) running a branch's server standalone, embedded or as the app, behind encrypted-URL tunnels; see [`docs/dev-ha-env.md`](../dev-ha-env.md). |
@@ -303,7 +303,10 @@ The per-architecture app repositories are `-addon-{arch}` for stable and
 The fast-check order in `pr.yml` is security-sensitive. HACS and Hassfest run
 before anything that executes pull-request-controlled code. The AGENTS size
 check may precede them because it only reads a text file. Do not insert another
-step ahead of those validators without preserving that invariant.
+step ahead of those validators without preserving that invariant. A failed
+HACS validation is tried once more in the same job: it reads `hacs.json` with
+one download from GitHub's raw file host and reports the file as invalid when
+that download is refused.
 
 ## Bundle publication
 

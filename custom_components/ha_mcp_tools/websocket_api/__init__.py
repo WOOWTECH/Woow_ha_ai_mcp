@@ -162,6 +162,9 @@ server uses them only when the component's version equals its own.
   state, and whether it records an entity, which Core's API does not serve;
   with ``wait``, held until the recorder has finished its work. See
   ``recorder_status.py``.
+* ``ha_mcp_tools/scene_config`` — a loaded scene's config from Core's own
+  ``scene__get_config`` tool, secrets redacted: Core's config API reads only the
+  scenes stored in ``scenes.yaml``. See ``scene_editor.py``.
 * ``ha_mcp_tools/scene_ignored_domains`` — the domains the scene editor leaves
   out of a picked device's entities, read from the installed frontend build,
   the only place the list exists. See ``scene_editor.py``.
@@ -236,6 +239,11 @@ server uses them only when the component's version equals its own.
   report in time. It refuses the ``ha_mcp_tools`` domain, leaves the ``hidden``
   entities out of a target, and does not run a call whose target spares a member
   of a group it also targets. See ``call_service.py``.
+* ``ha_mcp_tools/assist_control`` — describes the device control tools of Core's
+  Assist LLM API, or runs one as the connection's user and returns Core's result
+  with the states of what it acted on. Core's tool sees a home without the
+  ``hidden`` entities, automations, scripts and scenes, and words every refusal
+  itself. See ``assist_control.py``.
 * ``ha_mcp_tools/template_diagnose`` — renders a template in-process and reports
   the stage (``compile`` / ``render`` / ``timeout`` / ``none``) and, for a
   failure, the error with the template ``line`` and ``source_line`` it points
@@ -264,8 +272,7 @@ server uses them only when the component's version equals its own.
   or to any of ``config_entry_ids``. The config-entry scan returns EVERY match —
   it does not reuse the single-valued ``_entities_by_config_entry`` index, so a
   multi-entity flow helper (utility_meter + its tariffs) does not silently lose
-  its sub-entities. Exactly one target is required; a request with none raises
-  ``HomeAssistantError`` rather than silently returning an empty result.
+  its sub-entities. One target per request.
 * ``ha_mcp_tools/system_snapshot`` — one consistent synchronous pass over the
   live objects the health path reads: ``config_entries`` (identity fields only —
   no options/subentries), ``entities`` (the ``registry_lookup`` row shape), ``states``
@@ -285,9 +292,8 @@ server uses them only when the component's version equals its own.
 * ``ha_mcp_tools/registries`` — the area / floor / label / category registries as
   the rows Core's ``config/<x>_registry/list`` sends (Core's own serializers,
   so a field Core adds is listed without a change here). Only the requested
-  ``registries`` keys are present; ``category`` REQUIRES a non-empty ``category_scopes`` (categories are
-  scoped) — a ``category`` request without one raises ``HomeAssistantError``
-  rather than silently serving ``{}``. ``category_registry`` is imported
+  ``registries`` keys are present; ``category`` lists the scopes in
+  ``category_scopes`` (Core keeps categories by scope). ``category_registry`` is imported
   function-locally (not needed at module top).
 * ``ha_mcp_tools/registry_fields`` — the fields Core's commands take for a
   registry, and how Core keeps the fields of one of its entries (see
@@ -371,6 +377,7 @@ from .. import (
     file_ops,
     flow_outline,
     flow_step,
+    frontend_text,
     helper_collections,
     helpers_page,
     history_page,
@@ -391,6 +398,7 @@ from .. import (
 from ..component_command import ComponentCommand
 from ..const import COMPONENT_VERSION
 from . import (
+    assist_control,
     call_event,
     call_service,
     config_entries,
@@ -414,6 +422,7 @@ _LOGGER = logging.getLogger(__name__)
 FEATURE_MODULES: tuple[ModuleType, ...] = (
     app_details,
     app_ingress,
+    assist_control,
     automation_config,
     backup_agents,
     blueprint_checks,
@@ -438,6 +447,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     file_ops,
     flow_outline,
     flow_step,
+    frontend_text,
     helper_collections,
     helpers_page,
     history_page,
