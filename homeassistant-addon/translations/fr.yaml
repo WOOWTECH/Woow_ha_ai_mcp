@@ -77,11 +77,11 @@ configuration:
   read_only_mode:
     name: Mode lecture seule
     description: Désactive tous les outils d'écriture et supprime la capacité des
-      outils d'effectuer des appels d'écriture ou destructifs. Les outils mixtes lecture/écriture
-      — sauvegardes, applications (add-ons), préférences énergétiques, pipelines vocaux
-      et mode code lorsqu'il est activé — restent disponibles avec leurs opérations
-      d'écriture bloquées. Même interrupteur que l'onglet Outils de l'interface Web.
-      Désactivé par défaut. Nécessite un redémarrage pour prendre effet.
+      outils à effectuer des appels d'écriture ou destructifs. Un outil qui effectue
+      à la fois des lectures et des écritures, et dont les lectures ne sont proposées
+      par aucun autre outil, reste disponible avec ses opérations d'écriture bloquées.
+      Même interrupteur que l'onglet Outils de l'interface web. Désactivé par défaut.
+      Nécessite un redémarrage pour prendre effet.
   redact_secrets:
     name: Masquer les secrets
     description: 'Masque les secrets dans les réponses des outils avant qu''ils n''atteignent

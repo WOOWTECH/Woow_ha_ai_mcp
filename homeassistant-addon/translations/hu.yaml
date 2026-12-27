@@ -75,13 +75,12 @@ configuration:
       felület Eszközök lapján. Az érvénybe lépéshez újraindítás szükséges.'
   read_only_mode:
     name: Csak olvasható mód
-    description: Az összes írási eszközt kikapcsolja, és eltávolítja az eszközök azon
-      képességét, hogy bármilyen írási vagy romboló hívást végezzenek. A vegyes olvasási/írási
-      eszközök – biztonsági mentések, alkalmazások (bővítmények), energiabeállítások,
-      hangfolyamok és a kódmód, ha engedélyezve van – elérhetőek maradnak, de az írási
-      műveleteik blokkolva vannak. Ugyanaz a kapcsoló, mint a webes felület Eszközök
-      lapján. Alapértelmezés szerint ki van kapcsolva. Az érvénybelépéshez újraindítás
-      szükséges.
+    description: Kikapcsolja az összes írási eszközt, és megakadályozza, hogy az eszközök
+      bármilyen írási vagy destruktív hívást indítsanak. Az olyan eszköz, amely olvas
+      is és ír is, és amelynek olvasási műveleteit más eszköz nem kínálja, elérhető
+      marad, de az írási műveletei blokkolva lesznek. Ugyanaz a kapcsoló, mint a webes
+      felület Eszközök lapján. Alapértelmezés szerint ki van kapcsolva. Az érvénybe
+      lépéséhez újraindítás szükséges.
   redact_secrets:
     name: Titkok elrejtése
     description: 'Eltávolítja a titkos adatokat az eszközválaszokból, mielőtt azok

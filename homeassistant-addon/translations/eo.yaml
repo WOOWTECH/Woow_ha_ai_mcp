@@ -70,11 +70,11 @@ configuration:
       Postulas restartigon por efektiviĝi.'
   read_only_mode:
     name: Nur-lega Reĝimo
-    description: Malŝaltas ĉiujn skribilojn, kaj forigas la kapablon por iloj fari
-      skribajn aŭ detruajn vokojn. Miksitaj leg-skribaj iloj — savkopioj, Apoj (aldonaĵoj),
-      energiaj preferoj, voĉaj duktoj, kaj koda reĝimo kiam ebligite — restas haveblaj
-      kun siaj skribaj operacioj blokitaj. Sama ŝaltilo kiel la TTT-interfaca langeto
-      Iloj. Malŝaltita defaŭlte. Postulas restartigon por ekvalidi.
+    description: Ŝaltas ĉiujn skribajn ilojn malŝaltite, kaj forigas la eblecon por
+      iloj fari ajnajn skribajn aŭ detruajn vokojn. Ilo kiu kaj legas kaj skribas,
+      kaj kies legadon neniu alia ilo ofertas, restas havebla kun siaj skribaj operacioj
+      blokitaj. La sama ŝaltilo kiel la retinterfaca langeto Iloj. Malŝaltita defaŭlte.
+      Postulas restartigon por ekvalidi.
   redact_secrets:
     name: Redakti Sekretojn
     description: 'Redaktas sekretojn el ilaj respondoj antaŭ ol ili atingas la AI-asistanton.

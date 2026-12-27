@@ -69,12 +69,12 @@ configuration:
       ve webovém uživatelském rozhraní. Vyžaduje restart, aby se projevilo.'
   read_only_mode:
     name: Režim pouze pro čtení
-    description: Vypne všechny nástroje pro zápis a odstraní schopnost nástrojů provádět
-      jakékoli zápisy nebo destruktivní volání. Smíšené nástroje pro čtení/zápis –
-      zálohy, aplikace (doplňky), preference energie, hlasové pipelines a režim kódu,
-      pokud je povolen – zůstávají k dispozici se zablokovanými operacemi zápisu.
-      Stejný přepínač jako na kartě Nástroje ve webovém rozhraní. Ve výchozím nastavení
-      vypnuto. K projevům změn je vyžadován restart.
+    description: Přepne všechny nástroje pro zápis do vypnutého stavu a odebere nástrojům
+      možnost provádět jakákoliv zápisová nebo destruktivní volání. Nástroj, který
+      zároveň čte i zapisuje a jehož čtení žádný jiný nástroj nenabízí, zůstane k
+      dispozici, ale jeho operace zápisu budou zablokovány. Stejný přepínač jako karta
+      Nástroje ve webovém rozhraní. Ve výchozím stavu vypnuto. Pro projevení změn
+      je vyžadován restart.
   redact_secrets:
     name: Redigovat tajemství
     description: 'Skrývá tajné údaje z odpovědí nástrojů předtím, než dorazí k AI
