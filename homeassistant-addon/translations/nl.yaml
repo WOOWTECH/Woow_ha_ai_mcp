@@ -70,12 +70,12 @@ configuration:
       op het tabblad ''Tools'' van de web-UI. Vereist herstart om van kracht te worden.'
   read_only_mode:
     name: Alleen-lezen modus
-    description: Schakelt alle schrijftools uit en verwijdert de mogelijkheid voor
-      tools om schrijf- of destructieve aanroepen te doen. Gemengde lees-/schrijftools
-      — back-ups, apps (add-ons), energievoorkeuren, spraakpijplijnen en codemodus
-      wanneer ingeschakeld — blijven beschikbaar waarbij hun schrijfoperaties worden
-      geblokkeerd. Dezelfde schakelaar als het web-ui-tabblad Tools. Standaard uit.
-      Vereist herstart om van kracht te worden.
+    description: Schakelt alle schrijfhulpmiddelen uit en verwijdert de mogelijkheid
+      voor hulpmiddelen om schrijf- of destructieve aanroepen te doen. Een hulpmiddel
+      dat zowel leest als schrijft, en waarvan de lezingen door geen enkel ander hulpmiddel
+      worden aangeboden, blijft beschikbaar met zijn schrijfoperaties geblokkeerd.
+      Dezelfde schakelaar als het tabblad Tools in de web-ui. Standaard uitgeschakeld.
+      Vereist een herstart om van kracht te worden.
   redact_secrets:
     name: Geheimen redigeren
     description: 'Verbergt geheimen in toolantwoorden voordat ze de AI-assistent bereiken.

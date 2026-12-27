@@ -72,11 +72,10 @@ configuration:
   read_only_mode:
     name: Salt Okunur Mod
     description: Tüm yazma araçlarını kapatır ve araçların herhangi bir yazma veya
-      yıkıcı çağrı yapma yeteneğini kaldırır. Karışık okuma/yazma araçları — yedeklemeler,
-      Apps (add-ons), enerji tercihleri, ses işlem hatları ve etkinken kod modu —
-      yazma işlemleri engellenmiş olarak kullanılabilir durumda kalır. Web arayüzü
-      Araçlar sekmesiyle aynı anahtardır. Varsayılan olarak kapalıdır. Etkili olması
-      için yeniden başlatma gerektirir.
+      yıkıcı çağrı yapma yeteneğini kaldırır. Hem okuyan hem yazan ve okumaları başka
+      hiçbir araç tarafından sunulmayan bir araç, yazma işlemlerinin engellenmesiyle
+      kullanılabilir durumda kalır. Web arayüzü Araçlar sekmesiyle aynı düğmedir.
+      Varsayılan olarak kapalıdır. Etkili olması için yeniden başlatma gerektirir.
   redact_secrets:
     name: Gizli Bilgileri Maskele
     description: 'Yapay zeka asistanına ulaşmadan önce araç yanıtlarındaki gizli bilgileri

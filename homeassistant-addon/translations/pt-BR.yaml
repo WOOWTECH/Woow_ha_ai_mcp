@@ -74,12 +74,12 @@ configuration:
       para ter efeito.'
   read_only_mode:
     name: Modo Somente Leitura
-    description: Desativa todas as ferramentas de escrita e remove a capacidade das
-      ferramentas de fazer chamadas de escrita ou destrutivas. Ferramentas mistas
-      de leitura/escrita — backups, Apps (add-ons), preferências de energia, pipelines
-      de voz e modo de código quando ativado — permanecem disponíveis com suas operações
-      de escrita bloqueadas. Mesma alternância da aba Ferramentas da interface web.
-      Desativado por padrão. Requer reinício para ter efeito.
+    description: Alterna todas as ferramentas de escrita para desligado e remove a
+      capacidade das ferramentas de fazerem qualquer chamada de escrita ou destrutiva.
+      Uma ferramenta que faz leituras e escritas, e cujas leituras nenhuma outra ferramenta
+      oferece, permanece disponível com suas operações de escrita bloqueadas. O mesmo
+      botão de alternância da aba Ferramentas da interface web. Desligado por padrão.
+      Requer reinicialização para fazer efeito.
   redact_secrets:
     name: Ocultar Segredos
     description: 'Oculta segredos nas respostas das ferramentas antes que elas cheguem

@@ -82,13 +82,12 @@ configuration:
       interfejsu webowego. Wymaga ponownego uruchomienia, aby zmiany weszły w życie.'
   read_only_mode:
     name: Tryb tylko do odczytu
-    description: Wyłącza wszystkie narzędzia zapisujące oraz usuwa możliwość wykonywania
-      przez narzędzia jakichkolwiek wywołań zapisujących lub destrukcyjnych. Mieszane
-      narzędzia do odczytu i zapisu — kopie zapasowe, aplikacje (dodatki), preferencje
-      energii, potoki głosowe oraz tryb kodu, gdy jest włączony — pozostają dostępne
-      z zablokowanymi operacjami zapisu. Ten sam przełącznik co na karcie Narzędzia
-      w interfejsie webowym. Domyślnie wyłączony. Wymaga ponownego uruchomienia, aby
-      zacząć obowiązywać.
+    description: Wyłącza wszystkie narzędzia zapisujące i usuwa możliwość wykonywania
+      przez narzędzia jakichkolwiek operacji zapisu lub operacji destrukcyjnych. Narzędzie,
+      które zarówno odczytuje, jak i zapisuje, a którego odczytów nie oferuje żadne
+      inne narzędzie, pozostaje dostępne z zablokowanymi operacjami zapisu. Ten sam
+      przełącznik co na karcie Narzędzia interfejsu WWW. Domyślnie wyłączone. Wymaga
+      ponownego uruchomienia, aby zaczęło obowiązywać.
   redact_secrets:
     name: Redaguj sekrety
     description: 'Usuwa poufne dane z odpowiedzi narzędzi, zanim dotrą one do asystenta

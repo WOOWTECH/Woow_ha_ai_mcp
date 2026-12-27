@@ -77,12 +77,11 @@ configuration:
       omstart för att träda i kraft.'
   read_only_mode:
     name: Skrivskyddat läge
-    description: Stänger av alla skrivverktyg och tar bort möjligheten för verktyg
-      att göra några skrivningar eller destruktiva anrop. Blandade läs-/skrivverktyg
-      – säkerhetskopior, appar (tillägg), energipreferenser, röstpipeliner och kodläge
-      när det är aktiverat – förblir tillgängliga men med sina skrivåtgärder blockerade.
-      Samma reglage som på fliken Verktyg i webbgränssnittet. Av som standard. Kräver
-      omstart för att träda i kraft.
+    description: Slår av alla skrivverktyg och tar bort möjligheten för verktyg att
+      göra några skrivande eller destruktiva anrop. Ett verktyg som både läser och
+      skriver, och vars läsning inget annat verktyg erbjuder, förblir tillgängligt
+      med sina skrivåtgärder blockerade. Samma reglage som fliken Verktyg i webbgränssnittet.
+      Av som standard. Kräver omstart för att träda i kraft.
   redact_secrets:
     name: Redigera hemligheter
     description: 'Döljer hemligheter från verktygssvar innan de når AI-assistenten.

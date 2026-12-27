@@ -82,12 +82,12 @@ configuration:
       der Web-UI. Erfordert einen Neustart, um wirksam zu werden.'
   read_only_mode:
     name: Nur-Lese-Modus
-    description: Schaltet alle Schreib-Tools aus und entzieht Tools die Fähigkeit,
-      Schreib- oder destruktive Aufrufe auszuführen. Gemischte Lese-/Schreib-Tools
-      — Backups, Apps (Add-ons), Energieeinstellungen, Sprach-Pipelines und der Code-Modus,
-      wenn aktiviert — bleiben verfügbar, wobei ihre Schreiboperationen blockiert
-      sind. Gleicher Umschalter wie auf dem Web-UI-Tab Tools. Standardmäßig aus. Erfordert
-      einen Neustart, um wirksam zu werden.
+    description: Schaltet alle Schreibwerkzeuge aus und entfernt die Fähigkeit von
+      Werkzeugen, schreibende oder destruktive Aufrufe auszuführen. Ein Werkzeug,
+      das sowohl liest als auch schreibt und dessen Lesevorgänge kein anderes Werkzeug
+      anbietet, bleibt verfügbar, wobei seine Schreibvorgänge blockiert sind. Derselbe
+      Schalter wie im Web-UI-Tab Tools. Standardmäßig aus. Erfordert einen Neustart,
+      um wirksam zu werden.
   redact_secrets:
     name: Geheimnisse schwärzen
     description: 'Entfernt Geheimnisse aus Tool-Antworten, bevor sie den KI-Assistenten

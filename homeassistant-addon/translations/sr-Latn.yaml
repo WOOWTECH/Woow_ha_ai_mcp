@@ -70,12 +70,11 @@ configuration:
       Alati u veb interfejsu. Zahteva ponovno pokretanje da bi stupilo na snagu.'
   read_only_mode:
     name: Režim samo za čitanje
-    description: Isključuje sve alate za pisanje i uklanja mogućnost alatima da prave
-      bilo kakve pozive za pisanje ili destruktivne pozive. Mešani alati za čitanje/pisanje
-      — rezervne kopije, aplikacije (dodaci), energetske preference, glasovni cevovodi
-      i režim koda kada je omogućen — ostaju dostupni sa blokiranim operacijama pisanja.
-      Isti prekidač kao na kartici Alati u veb interfejsu. Isključeno podrazumevano.
-      Zahteva ponovno pokretanje da bi stupilo na snagu.
+    description: Isključuje sve alate za pisanje i uklanja mogućnost alatima da vrše
+      bilo kakve pozive pisanja ili destruktivne pozive. Alat koji i čita i piše,
+      a čije čitanje nijedan drugi alat ne nudi, ostaje dostupan sa blokiranim operacijama
+      pisanja. Isto dugme za uključivanje/isključivanje kao i kartica Alati veb interfejsa.
+      Isključeno podrazumevano. Zahteva ponovno pokretanje da bi stupilo na snagu.
   redact_secrets:
     name: Cenzuriši tajne podatke
     description: 'Uklanja tajne podatke iz odgovora alata pre nego što stignu do AI

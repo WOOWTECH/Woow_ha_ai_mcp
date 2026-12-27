@@ -77,12 +77,12 @@ configuration:
   read_only_mode:
     name: Modo de solo lectura
     description: Desactiva todas las herramientas de escritura y elimina la capacidad
-      de las herramientas para realizar llamadas de escritura o destructivas. Las
-      herramientas mixtas de lectura/escritura (copias de seguridad, Apps (add-ons),
-      preferencias de energía, canales de voz y el modo de código cuando está habilitado)
-      siguen estando disponibles con sus operaciones de escritura bloqueadas. Es el
-      mismo conmutador que en la pestaña Herramientas de la interfaz web. Desactivado
-      por defecto. Requiere reiniciar para que surta efecto.
+      de las herramientas para realizar cualquier llamada de escritura o destructiva.
+      Una herramienta que tanto lee como escribe, y cuyas lecturas no ofrece ninguna
+      otra herramienta, sigue estando disponible con sus operaciones de escritura
+      bloqueadas. El mismo interruptor que en la pestaña Herramientas de la interfaz
+      web. Desactivado de forma predeterminada. Requiere reiniciar para aplicar los
+      cambios.
   redact_secrets:
     name: Redactar secretos
     description: 'Elimina los secretos de las respuestas de las herramientas antes
