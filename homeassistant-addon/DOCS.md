@@ -283,7 +283,8 @@ The app has minimal configuration - most settings are automatic.
 > conversation. Symptom if you skip this:
 > newly enabled tools don't appear in the client at all, and tools the
 > server no longer exposes still show as available but return `Unknown
-> tool` when called. ChatGPT sometimes keeps serving the stale list even
+> tool` when called. Some clients, such as Claude Code, refresh on their
+> own after such a call. ChatGPT sometimes keeps serving the stale list even
 > after the connector is removed and re-added under the same name — if
 > tools are still missing after a refresh, delete the connector and create
 > a new one with a **different name**. The
@@ -400,7 +401,7 @@ Replaces the full tool catalog (~85 tools) with search-based discovery (~4 proxy
 - Other clients with native deferred tool support — tools are loaded on demand, so the full catalog has no idle context cost.
 - When you need direct tool access without the search step.
 
-This option (off by default) sets the catalog of the main MCP URL only. To give one client a fixed catalog regardless of it, append `/catalog/full` or `/catalog/search` to that client's MCP URL, optionally after `/readonly`. Webhook URLs accept the same suffixes on an embedded integration or Webhook Proxy app (add-on) release that serves them; an older one returns 404 for them. See [Per-URL tool catalog](https://github.com/homeassistant-ai/ha-mcp#per-url-tool-catalog).
+This option (off by default) sets the catalog of the main MCP URL only. To give one client a fixed catalog regardless of it, append `/catalog/full` or `/catalog/search` to that client's MCP URL, optionally after `/readonly`. Webhook URLs accept the same suffixes on an embedded integration or Webhook Proxy app (add-on) release that serves them; an older one returns 404 for them. See [Per-URL tool catalog](https://github.com/homeassistant-ai/ha-mcp/blob/master/docs/tool-discovery.md#per-url-tool-catalog).
 
 Requires app restart to take effect.
 

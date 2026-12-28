@@ -91,6 +91,13 @@ class HttpTransportFastMCP(FastMCP):
     existing FASTMCP_JSON_RESPONSE setting. Stdio does not use this method.
     """
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        # ha-mcp publishes nothing on this stream; ``refresh_client_tool_list``
+        # answers on the call instead. A client holding the stream open only
+        # notices a restart sooner and gives up before the server is back.
+        fastmcp.settings.enable_subscriptions_listen = False
+        super().__init__(*args, **kwargs)
+
     def http_app(self, *args: Any, **kwargs: Any) -> StarletteWithLifespan:
         """Build the app with endpoint selectors and optional transport experiments."""
         settings = get_global_settings()
