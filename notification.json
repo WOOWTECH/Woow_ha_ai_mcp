@@ -5,15 +5,15 @@
     "ha_mcp_dev": {
       "id": "ha_mcp_dev",
       "name": "Home Assistant MCP Server (Dev)",
-      "version": "9.3.0.dev3713",
+      "version": "10.0.2.dev4308",
       "repository": "WOOWTECH/Woow_ha_ai_mcp",
-      "source_sha": "83451e173ba2622fd9a2f8dcdcbc32ecb9e49ca4",
+      "source_sha": "915a8591c54cbff0b1a58385b9adb87ebc52dc1d",
       "source_path": "homeassistant-addon-dev",
       "config_file": "config.yaml",
-      "config_sha256": "sha256:8b67fc96b6dabe454b4214651ea53d9ac0e583e8e96deb9b887664df27ab5cb7",
-      "archive_sha256": "sha256:f3451c1c0672726845530c469cc9bc00d69038b22d4cfd276998e7c230909373",
-      "context_fingerprint": "sha256:1bf5459d45fdade005ee7878af9aef86c38faa01bf5d396c380244c68e6bba85",
-      "material_fingerprint": "sha256:2bb596ed5e1a8807084d2bb311d69f89a331768574cec0008572a96167940c4d",
+      "config_sha256": "sha256:8a2c293671d32fa76908f3b4fd33018682a061dbd49cb84ce17034925789798c",
+      "archive_sha256": "sha256:eb4f927655dd72acc1cc979d1e84636c1bc0a0c2344b357f66ebd470cadcf4f2",
+      "context_fingerprint": "sha256:b3963974c6a7002ca2c38b98d5616f1ccb3320866b82c55613e2d1920b5a84ab",
+      "material_fingerprint": "sha256:4298b6b70530cd5186b7667c6634a47eba0787337fa8094a2d091cec6b42b2ac",
       "architectures": [
         "aarch64",
         "amd64"
@@ -21,9 +21,10 @@
       "config": {
         "name": "Home Assistant MCP Server (Dev)",
         "description": "Development channel - AI assistant integration via MCP (unstable)",
-        "version": "9.3.0.dev3713",
+        "version": "10.0.2.dev4308",
         "slug": "ha_mcp_dev",
         "url": "https://github.com/homeassistant-ai/ha-mcp",
+        "homeassistant": "2026.12.1",
         "stage": "experimental",
         "arch": [
           "aarch64",
@@ -55,9 +56,11 @@
           "read_only_mode": false,
           "redact_secrets": false,
           "redact_app_option_keys": "",
+          "legacy_component_fallback": false,
           "ipv6_allowed_networks": "",
           "enable_mandatory_bps": true,
           "enable_strict_mandatory_bps": true,
+          "strict_bps_ungated_tools": "",
           "enable_yaml_config_editing": false,
           "enable_yaml_edit_confirm": true,
           "enable_yaml_packages_automation": false,
@@ -76,7 +79,11 @@
           "enable_snapshot_delete": false,
           "snapshot_delete_min_age_days": 7,
           "disabled_tools": "",
-          "pinned_tools": ""
+          "pinned_tools": "",
+          "cloudflare_access": {
+            "team_domain": "",
+            "audience": ""
+          }
         },
         "schema": {
           "verify_ssl": "bool?",
@@ -90,9 +97,11 @@
           "read_only_mode": "bool?",
           "redact_secrets": "bool?",
           "redact_app_option_keys": "str?",
+          "legacy_component_fallback": "bool?",
           "ipv6_allowed_networks": "str?",
           "enable_mandatory_bps": "bool?",
           "enable_strict_mandatory_bps": "bool?",
+          "strict_bps_ungated_tools": "str?",
           "enable_yaml_config_editing": "bool?",
           "enable_yaml_edit_confirm": "bool?",
           "enable_yaml_packages_automation": "bool?",
@@ -112,6 +121,10 @@
           "snapshot_delete_min_age_days": "int(0,365)?",
           "disabled_tools": "str?",
           "pinned_tools": "str?",
+          "cloudflare_access": {
+            "team_domain": "str?",
+            "audience": "str?"
+          },
           "secret_path": "str?"
         },
         "ports": {
@@ -121,35 +134,35 @@
       "source_build_supported": false,
       "images": {
         "aarch64": {
-          "reference": "ghcr.io/homeassistant-ai/ha-mcp-addon-dev-aarch64:9.3.0.dev3713",
-          "index_digest": "sha256:f013cb7f4e8d249620f613e5da28ed7b8d6d7293be87d83b7a02472d739bb5e6",
-          "digest": "sha256:20a3716a305bf2dd0db2f9368759ed47980ed3a8211d8676c9c18f0cd10f158c",
+          "reference": "ghcr.io/homeassistant-ai/ha-mcp-addon-dev-aarch64:10.0.2.dev4308",
+          "index_digest": "sha256:ca0d4854770328df5f354add9bc4138255c677c624a4d2507a92dea370328db2",
+          "digest": "sha256:c614206b865b3d1a058f6d64709d4baac986ddb5f242562631a9acafab63d851",
           "source_revision": null
         },
         "amd64": {
-          "reference": "ghcr.io/homeassistant-ai/ha-mcp-addon-dev-amd64:9.3.0.dev3713",
-          "index_digest": "sha256:d5c7af422ae6139c5ef9506a9475e2a4508b2b4aceafae0dffdc7550bf1ed118",
-          "digest": "sha256:0154d72f6ed0103d2bd4ab04aa10b4558fef61daf21bd74fcfadb750abb6481f",
+          "reference": "ghcr.io/homeassistant-ai/ha-mcp-addon-dev-amd64:10.0.2.dev4308",
+          "index_digest": "sha256:bb54c13725895bb899100b5900ca35ec706a34236b12ecceeec25ee7e3ab04ce",
+          "digest": "sha256:11b0bb9d5d8f13b2aa2f258bf1f5ee8f81bfb3dcfcea0c5a52d06ea9065e8243",
           "source_revision": null
         }
       },
       "delivery": "published-image",
       "validation": "manifest+architecture-images+configured-CI",
-      "publisher_run_id": "45329203330",
+      "publisher_run_id": "52671223956",
       "channel": "prerelease"
     },
     "ha_mcp_webhook_proxy_dev": {
       "id": "ha_mcp_webhook_proxy_dev",
       "name": "Nabu Casa - Webhook Proxy for HA MCP (Dev)",
-      "version": "3.0.6.dev3",
+      "version": "3.0.8.dev3",
       "repository": "WOOWTECH/Woow_ha_ai_mcp",
-      "source_sha": "83451e173ba2622fd9a2f8dcdcbc32ecb9e49ca4",
+      "source_sha": "915a8591c54cbff0b1a58385b9adb87ebc52dc1d",
       "source_path": "homeassistant-addon-webhook-proxy-dev",
       "config_file": "config.yaml",
-      "config_sha256": "sha256:5da0dfa377f3fd78a830c327a96ecc31f738afaf15c30b0a73ca2edd4a840544",
-      "archive_sha256": "sha256:f3451c1c0672726845530c469cc9bc00d69038b22d4cfd276998e7c230909373",
-      "context_fingerprint": "sha256:c19e99e816e7fa2e92f84b6a9e85bde955517ecfb2a9dabba94fe0384855b2fb",
-      "material_fingerprint": "sha256:d950017340a5ba82957bd34ec4d2f8731426387f4aea3ccd7ff7f8a544fa560b",
+      "config_sha256": "sha256:bbccdccb2bd47fb015d11f025ef5f43f0e17f66db2c0b16c4e601c9154f8a0e3",
+      "archive_sha256": "sha256:eb4f927655dd72acc1cc979d1e84636c1bc0a0c2344b357f66ebd470cadcf4f2",
+      "context_fingerprint": "sha256:5f37151fb41599f760ea9954d98e1f343725ea174e8582beb2cdb6a90dc9994d",
+      "material_fingerprint": "sha256:6cd2253815f46f9a1576824f4e08ad554c188d4540e6fef934132609bc360e6b",
       "architectures": [
         "aarch64",
         "amd64"
@@ -157,7 +170,7 @@
       "config": {
         "name": "Nabu Casa - Webhook Proxy for HA MCP (Dev)",
         "description": "DEV CHANNEL (unstable) — remote access proxy via Nabu Casa or any reverse proxy. Cannot run alongside the stable Webhook Proxy app.",
-        "version": "3.0.6.dev3",
+        "version": "3.0.8.dev3",
         "slug": "ha_mcp_webhook_proxy_dev",
         "url": "https://github.com/homeassistant-ai/ha-mcp",
         "stage": "experimental",
@@ -205,21 +218,21 @@
       "images": {},
       "delivery": "local-source-build",
       "validation": "manifest+source-context+configured-CI (runtime build not certified)",
-      "publisher_run_id": "45329203330",
+      "publisher_run_id": "52671223956",
       "channel": "prerelease"
     },
     "ha_mcp_webhook_proxy": {
       "id": "ha_mcp_webhook_proxy",
       "name": "Nabu Casa - Webhook Proxy for HA MCP",
-      "version": "3.0.5",
+      "version": "3.0.7",
       "repository": "WOOWTECH/Woow_ha_ai_mcp",
-      "source_sha": "83451e173ba2622fd9a2f8dcdcbc32ecb9e49ca4",
+      "source_sha": "915a8591c54cbff0b1a58385b9adb87ebc52dc1d",
       "source_path": "homeassistant-addon-webhook-proxy",
       "config_file": "config.yaml",
-      "config_sha256": "sha256:6a05ea03a0cdfcae1edcbb8bd9445489477898c99654b1db23894364693ac7c7",
-      "archive_sha256": "sha256:f3451c1c0672726845530c469cc9bc00d69038b22d4cfd276998e7c230909373",
-      "context_fingerprint": "sha256:d546690c7ea09c94afd69a15e83cc9958c357a6916e7665f2364b49c4357aa97",
-      "material_fingerprint": "sha256:de5f60219a647bff45c81d52fd7541dfdbbd9db8cf285e9f01f687791bb19b45",
+      "config_sha256": "sha256:55027466fece5e122e34db74aa13e2e8958a57d8ba94c142379fbb86c5c12dfa",
+      "archive_sha256": "sha256:eb4f927655dd72acc1cc979d1e84636c1bc0a0c2344b357f66ebd470cadcf4f2",
+      "context_fingerprint": "sha256:d8ea2dfbc7e0868565cfe5b5f286ac2b059494c28549148fded56eaedf3b244a",
+      "material_fingerprint": "sha256:d55fc4217ed0b39fc6915e3c40101daf429426451e81e6aee4644beeb74d380b",
       "architectures": [
         "aarch64",
         "amd64"
@@ -227,7 +240,7 @@
       "config": {
         "name": "Nabu Casa - Webhook Proxy for HA MCP",
         "description": "Remote access proxy via Nabu Casa or any reverse proxy (Cloudflare, DuckDNS, nginx)",
-        "version": "3.0.5",
+        "version": "3.0.7",
         "slug": "ha_mcp_webhook_proxy",
         "url": "https://github.com/homeassistant-ai/ha-mcp",
         "arch": [
@@ -242,7 +255,11 @@
         "homeassistant_api": true,
         "host_network": true,
         "map": [
-          "config:rw"
+          {
+            "type": "homeassistant_config",
+            "read_only": false,
+            "path": "/config"
+          }
         ],
         "options": {
           "remote_url": "",
@@ -259,14 +276,18 @@
           "oauth_client_id": "str?",
           "oauth_client_secret": "password?",
           "regenerate_oauth_creds": "bool?",
-          "debug_logging": "bool?"
+          "debug_logging": "bool?",
+          "oauth_redirect_allowlist": [
+            "url?"
+          ],
+          "oauth_allow_any_callback": "bool?"
         }
       },
       "source_build_supported": true,
       "images": {},
       "delivery": "local-source-build",
       "validation": "manifest+source-context+configured-CI (runtime build not certified)",
-      "publisher_run_id": "45329203330",
+      "publisher_run_id": "52671223956",
       "channel": "stable"
     },
     "ha_mcp": {
