@@ -64,8 +64,10 @@ Anything else, such as a private key in another format, can be added by name in
 - `app:backup_password`: that option in any app
 - `app_slug:backup_password`: that option in one app
 - `camera.front_door:access_token`: that field in one entity's record
+- `://*@`: a pattern, here the credentials in any URL. What the `*` stands for is
+  hidden in the text of any tool response, logs included
 
-A secret that is neither listed above nor named there is not detected.
+A secret that is neither listed above nor covered there is not detected.
 
 Redaction reduces how often secrets reach the AI incidentally. It is not a
 boundary against a client that sets out to read one: direct file access tools
@@ -405,13 +407,17 @@ choice keep the webhook on in `none` mode with LAN binding.
   below — no bespoke authorization server or self-issued token is involved, and
   revoking the user's Home Assistant token/session revokes access.
   The component-scoped authorize/token/revoke endpoints front Core's own
-  `/auth/*` (a browser redirect, a server-side token forward, and an RFC 7009
-  revocation forward) so the URLs clients cache are the component's — Core
-  remains the authorization authority and performs its own validation on every
-  request. Revocation is fronted because the refresh token the client holds is
-  a signed envelope naming the identity Core bound the grant to, and Core
-  answers 200 for a token it does not recognise: posting the envelope to Core
-  directly would report a revocation that never happened. The scoped endpoint
+  `/auth/*` (a browser redirect, a token exchange and an RFC 7009 revocation)
+  so the URLs clients cache are the component's — Core remains the
+  authorization authority and performs its own validation on every request.
+  Core's own handler answers a token or revocation request in process, so Core
+  sees the client's address for its failed-login bans and trusted networks. A
+  request is forwarded server-side only when it or Core's answer must be
+  rewritten, and Core then sees this server's address. Revocation is fronted
+  because the refresh token the client holds is a signed envelope naming the
+  identity Core bound the grant to, and Core answers 200 for a token it does
+  not recognise: posting the envelope to Core directly would report a
+  revocation that never happened. The scoped endpoint
   is anonymous exactly as Core's own is (RFC 7009 authorizes the bearer of the
   token, not a client identity). It makes no outbound request for a token that
   is not one of its own envelopes; a prefixed one is forwarded even when its
@@ -429,7 +435,7 @@ choice keep the webhook on in `none` mode with LAN binding.
   hosts refused) and forwards a same-origin-shaped client_id. This grants
   nothing new: Core already accepts any self-asserted redirect-origin
   client_id, so a validated translation authorizes only what a client could
-  claim directly; anything failing validation is forwarded unchanged. The
+  claim directly; anything failing validation reaches Core unchanged. The
   anonymous registration endpoint mints stateless public-client ids
   (HMAC-signed, embedding the registered redirect URIs — no server-side
   registration store); access still requires completing Core's admin login.
