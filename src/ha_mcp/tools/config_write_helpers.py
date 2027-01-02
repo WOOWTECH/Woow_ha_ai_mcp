@@ -30,6 +30,7 @@ from ..utils.skill_loader import (
 )
 from .core_refusals import failure_warning, later_write_warning
 from .helpers import (
+    clearable_value,
     extract_tool_error_message,
     raise_tool_error,
     read_or_warn,
@@ -181,6 +182,15 @@ async def fetch_entity_category(
     return entry_category(entry, scope)
 
 
+def requested_category(category: Any, config: dict[str, Any]) -> Any:
+    """The category a write asks for: the parameter, else the body's own
+    ``category`` key, taken out because Core's config API refuses it. A blank
+    value becomes ``""``, which clears the category; None leaves it as it is."""
+    in_config = config.pop("category", None)
+    asked = category if category is not None else in_config
+    return clearable_value(asked, "category") or "" if isinstance(asked, str) else asked
+
+
 async def apply_entity_category(
     client: Any,
     entity_id: str,
@@ -203,7 +213,7 @@ async def apply_entity_category(
         result.setdefault("warnings", []).append(extract_tool_error_message(gone))
         return
     try:
-        await client.run_ws_command(
+        updated: dict[str, Any] = await client.run_ws_command(
             {
                 "type": "config/entity_registry/update",
                 "entity_id": entity_id,
@@ -217,6 +227,7 @@ async def apply_entity_category(
         )
         return
     result["category"] = category or None
+    result |= updated
 
 
 def merge_validation_meta(

@@ -36,7 +36,6 @@ from ..utils.python_sandbox import (
 from .auto_backup import automation_backup_target, with_auto_backup
 from .automation_errors import (
     raise_core_rejection,
-    raise_if_core_rejected,
     section_from_status,
     verdict_errors,
 )
@@ -46,6 +45,7 @@ from .automation_runtime import (
     resolve_post_write_entity,
     run_automation_sequence,
 )
+from .automation_save import save_automation
 from .best_practice_checker import BestPracticeCheckResult
 from .best_practice_checker import (
     check_automation_config as _check_best_practices,
@@ -71,6 +71,7 @@ from .config_write_helpers import (
     entry_category,
     merge_validation_meta,
     reject_malformed_config,
+    requested_category,
     transform_config,
 )
 from .frontend_text import note_not_set_up
@@ -79,14 +80,13 @@ from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
     raise_tool_error,
-    read_or_warn,
     register_tool_methods,
-    step_error,
     validate_identifier_not_empty,
 )
 from .loaded_config import STORAGE_SOURCE, YamlDefinedError, raise_automation_not_stored
 from .reference_validator import ValidationMeta
 from .reference_validator import validate_config_references as ref_check
+from .stored_items import DeleteHashParam, StoredItem, delete_stored, read_stored
 from .tool_hints import read_only_hints, write_hints
 from .util_helpers import list_visible_registry_ids
 from .ws_waiters import (
@@ -217,17 +217,6 @@ class AutomationConfigTools:
         row = lookup.get("entity") if lookup["found"] else None
         return _Target(entity_id, (row or {}).get("entity_id"), lookup)
 
-    async def _read_stored(self, config_id: str) -> dict[str, Any] | None:
-        """The body Core stores under ``config_id``, verbatim; None when absent."""
-        try:
-            return cast(
-                dict[str, Any], await self._client.get_automation_config(config_id)
-            )
-        except HomeAssistantAPIError as e:
-            if e.status_code == 404:
-                return None
-            raise
-
     @tool(
         name="ha_config_get_automation",
         tags={"Automations"},
@@ -293,7 +282,7 @@ class AutomationConfigTools:
                     "Use ha_search(domain_filter='automation') to list automations",
                 ],
             )
-            # A stored body comes from Core's REST config endpoint; the loaded
+            # A stored body is read from the config file; the loaded
             # raw_config lags it until the reload after a write completes.
             warnings: list[str] = []
             source = STORAGE_SOURCE
@@ -419,19 +408,19 @@ class AutomationConfigTools:
             bool,
             Field(
                 description="Convert a blueprint-backed automation into an editable "
-                'standalone one -- the UI\'s "Take control". Renders the blueprint '
+                'standalone one, like the UI\'s "Take control". Renders the blueprint '
                 "with its current inputs and saves the result over the same "
-                "automation, which keeps its entity_id, alias and description and "
-                "then has its own triggers/conditions/actions and no "
-                "'use_blueprint'. Requires entity_id; mutually exclusive with "
-                "config and python_transform.",
+                "automation, which keeps its entity_id and what it sets itself "
+                "(such as mode) and has its own triggers/conditions/actions and no "
+                "'use_blueprint'. Requires entity_id; takes no config or "
+                "python_transform.",
                 default=False,
             ),
         ] = False,
         category: Annotated[
             str | None,
             Field(
-                description="Category ID to assign to this automation. Use ha_config_get_category(scope='automation') to list available categories, or ha_config_set_category() to create one.",
+                description="Category ID to assign to this automation. Use ha_config_get_category(scope='automation') to list available categories, or ha_config_set_category() to create one. '' or ' ' clears it.",
                 default=None,
             ),
         ] = None,
@@ -530,8 +519,7 @@ class AutomationConfigTools:
           triggers and actions; blueprint automations have use_blueprint
           {path, input}. Home Assistant validates the config, and a rejection
           carries its own error text.
-        - take_control_of_blueprint: convert a blueprint-backed automation into a
-          standalone one. Takes no config of its own.
+        - take_control_of_blueprint: see TAKE CONTROL below.
         - run_sequence (no other mode, enabled, run_actions or category;
           entity_id, config_hash and wait=False are ignored, with a warning): e.g.
           one step of the automation. The automation's trigger and variables
@@ -556,8 +544,9 @@ class AutomationConfigTools:
         blueprint, and refuse to delete that one, while its config runs exactly
         as the blueprint's did: until it is edited or removed or Home Assistant
         restarts, not on a reload. The response names the blueprint in
-        `took_control_of_blueprint`. To preview the rendering without writing
-        anything, use ha_manage_blueprints(action="substitute", path=..., input=...).
+        `took_control_of_blueprint`. ha_manage_blueprints(action="substitute",
+        path=..., input=...) previews the blueprint's own rendering without
+        writing anything; what the automation sets itself is not in it.
         """
         bp_warnings: BestPracticeCheckResult = BestPracticeCheckResult()
         try:
@@ -659,10 +648,7 @@ class AutomationConfigTools:
 
             config_dict = self._parse_and_validate_config(config)
 
-            # Extract category before sending to HA REST API (which rejects unknown keys).
-            # Parameter takes precedence over config dict value.
-            config_category = config_dict.pop("category", None)
-            effective_category = category if category is not None else config_category
+            effective_category = requested_category(category, config_dict)
 
             # Purely local input checks run before the tool's own reads, so
             # a malformed config rejects without spending them. (The
@@ -688,6 +674,7 @@ class AutomationConfigTools:
                 config_dict,
                 entity_id,
                 target,
+                config_hash,
                 operation,
                 effective_category,
                 wait,
@@ -764,54 +751,6 @@ class AutomationConfigTools:
             bp_warnings=bp_warnings,
         )
 
-    async def _write_and_reload(
-        self,
-        config: dict[str, Any],
-        entity_id: str | None,
-        target: _Target | None,
-        operation: str,
-        bp_warnings: BestPracticeCheckResult,
-        enabled: bool | None,
-        run_actions: bool,
-    ) -> tuple[dict[str, Any], bool]:
-        """Write ``config`` to the target (a generated id without one) and reload.
-
-        A 400 Core answered becomes VALIDATION_FAILED with Core's text; the
-        section it names comes from Core's ``validate_config``. Returns the
-        result, with ``operation`` set, and whether ``run_actions`` still holds.
-        """
-        try:
-            result: dict[str, Any] = await self._client.upsert_automation_config(
-                config,
-                target.config_id if target is not None else None,
-                _resolved=True,
-                wait_for_entity=operation == "created",
-            )
-        except HomeAssistantAPIError as e:
-            await raise_if_core_rejected(
-                self._client,
-                e,
-                config,
-                context={"entity_id": entity_id},
-                bp_warnings=bp_warnings,
-            )
-            raise
-        result["operation"] = operation
-        if enabled is not None or run_actions:
-            # Core reloads the automation in a background task after answering
-            # the write. This reload is queued behind that one, so when it
-            # returns the new entity is in place; it then finds the config
-            # unchanged and does nothing.
-            try:
-                await self._client.call_service(
-                    "automation", "reload", {"id": result["unique_id"]}
-                )
-            except HomeAssistantError as e:
-                result["reload_error"] = step_error(e)
-                if run_actions:
-                    result["actions_triggered"] = run_actions = False
-        return result, run_actions
-
     async def _take_control_config(self, entity_id: str | None) -> TakenControl:
         """Render a blueprint automation into the config that replaces it.
 
@@ -836,12 +775,11 @@ class AutomationConfigTools:
         # The caller need not supply a hash (unlike python_transform, whose
         # expression is written against a config the caller already read), so
         # this read's own hash is returned for the write to lock against.
-        current_config, fetched_hash, _ = await self._get_automation_config_internal(
-            entity_id
-        )
+        stored = await self._get_automation_config_internal(entity_id)
+        current_config, fetched_hash, target = stored
 
         taken, blueprint_path = await take_control_config(
-            self._client, "automation", entity_id, current_config
+            self._client, "automation", target.config_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
 
@@ -956,10 +894,9 @@ class AutomationConfigTools:
                 )
             )
 
-        current, current_hash, target = await self._get_automation_config_internal(
-            entity_id
+        current, _, target = await self._get_automation_config_internal(
+            entity_id, config_hash
         )
-        self._verify_hash(current_hash, config_hash, entity_id, "python_transform")
 
         try:
             transformed_config, held = transform_config(python_transform, current)
@@ -981,9 +918,7 @@ class AutomationConfigTools:
             held=held,
             source="python_transform",
         )
-        # Pop category before sending to HA REST API (rejects unknown keys)
-        transform_category = transformed_config.pop("category", None)
-        effective_category = category if category is not None else transform_category
+        effective_category = requested_category(category, transformed_config)
 
         self._check_input_guards(transformed_config, entity_id)
         bp_warnings = _check_best_practices(transformed_config)
@@ -992,26 +927,26 @@ class AutomationConfigTools:
             transformed_config, entity_id, effective_category, bp_warnings
         )
 
-        result, run_actions = await self._write_and_reload(
+        result, run_actions = await save_automation(
+            self._client,
             transformed_config,
-            entity_id,
-            target,
+            target.config_id,
+            config_hash,
             "updated",
-            bp_warnings,
-            enabled,
-            run_actions,
+            entity_id=entity_id,
+            bp_warnings=bp_warnings,
+            enabled=enabled,
+            run_actions=run_actions,
         )
-        new_config_hash = await self._read_back_hash(target.config_id, result)
 
-        resolved_entity_id = result.get("entity_id") or target.entity_id
-        if effective_category and resolved_entity_id:
-            await apply_entity_category(
-                self._client,
-                resolved_entity_id,
-                effective_category,
-                "automation",
-                result,
-            )
+        # The wait follows below, in apply_runtime_state.
+        resolved_entity_id = await self._categorise(
+            target.config_id,
+            result.get("entity_id") or target.entity_id,
+            False,
+            effective_category,
+            result,
+        )
 
         resolved_entity_id = await apply_runtime_state(
             self._client,
@@ -1019,7 +954,7 @@ class AutomationConfigTools:
             resolved_entity_id,
             enabled,
             wait,
-            target=entity_id,
+            target=None if result.get("entity_not_verified") else entity_id,
             run_actions=run_actions,
         )
         _sync_post_write_automation_result(result, resolved_entity_id)
@@ -1028,7 +963,6 @@ class AutomationConfigTools:
             "success": True,
             "action": "python_transform",
             "automation_id": resolved_entity_id or entity_id,
-            "config_hash": new_config_hash,
             "python_expression": python_transform,
             "message": f"Automation {entity_id} updated via Python transform",
             **_strip_redundant_identifier_echo(result, extra_excludes=("success",)),
@@ -1044,27 +978,36 @@ class AutomationConfigTools:
         )
         return response, bp_warnings
 
-    async def _read_back_hash(
-        self, config_id: str, result: dict[str, Any]
+    async def _categorise(
+        self,
+        config_id: str,
+        entity_id: str | None,
+        wait: bool,
+        category: str | None,
+        result: dict[str, Any],
     ) -> str | None:
-        """Hash of the body Core stored; the write is saved even if the read fails."""
-        warnings: list[str] = result.pop("warnings", [])
-        stored = await read_or_warn(
-            self._read_stored(config_id),
-            None,
-            warnings,
-            "the saved automation",
-            after_write=True,
+        """Resolve the written automation's entity and set its category; one
+        that Core did not set up is a warning."""
+        entity_id = await resolve_post_write_entity(
+            self._client, config_id, entity_id, wait, result, category
         )
-        if warnings:
-            result["warnings"] = warnings
-        return compute_config_hash(stored) if stored is not None else None
+        _sync_post_write_automation_result(result, entity_id)
+        if result.get("entity_not_verified"):
+            await note_not_set_up(self._client, result, "automation")
+        if wait and entity_id:
+            await verify_entity_registered(self._client, entity_id, result)
+        if category is not None and entity_id:
+            await apply_entity_category(
+                self._client, entity_id, category, "automation", result
+            )
+        return entity_id
 
     async def _run_config_update(
         self,
         config_dict: dict[str, Any],
         entity_id: str | None,
         target: _Target | None,
+        config_hash: str | None,
         operation: str,
         effective_category: str | None,
         wait: bool,
@@ -1084,39 +1027,35 @@ class AutomationConfigTools:
         ``took_control_of_blueprint``: Home Assistant counts the automation as
         that blueprint's user until it is removed, so nothing is released.
         """
-        result, run_actions = await self._write_and_reload(
-            config_dict, entity_id, target, operation, bp_warnings, enabled, run_actions
-        )
-        config_id = str(result.get("unique_id") or (target.config_id if target else ""))
-        result["config_hash"] = await self._read_back_hash(config_id, result)
-
-        # A create already polled for the entity inside the upsert; with wait=True
-        # the resolver below polls again. Either way, apply_runtime_state must
-        # not start a further poll of its own.
-        entity_already_polled = wait or bool(result.get("entity_not_verified"))
-        resolved_entity_id = await resolve_post_write_entity(
+        result, run_actions = await save_automation(
             self._client,
+            config_dict,
+            target.config_id if target else None,
+            config_hash,
+            operation,
+            entity_id=entity_id,
+            bp_warnings=bp_warnings,
+            enabled=enabled,
+            run_actions=run_actions,
+        )
+        config_id = str(result["unique_id"])
+
+        # A create already looked for the entity inside the save (after the
+        # reload Core's editor started, or by polling over REST); with wait=True
+        # or a category the resolver below polls. Either way, apply_runtime_state
+        # must not start a further poll of its own.
+        entity_already_polled = (
+            wait
+            or effective_category is not None
+            or bool(result.get("entity_not_verified"))
+        )
+        resolved_entity_id = await self._categorise(
             config_id,
             result.get("entity_id") or (target.entity_id if target else None),
             wait,
+            effective_category,
             result,
         )
-        _sync_post_write_automation_result(result, resolved_entity_id)
-
-        if result.get("entity_not_verified"):
-            await note_not_set_up(self._client, result, "automation")
-
-        if wait and resolved_entity_id:
-            await verify_entity_registered(self._client, resolved_entity_id, result)
-
-        if effective_category and resolved_entity_id:
-            await apply_entity_category(
-                self._client,
-                resolved_entity_id,
-                effective_category,
-                "automation",
-                result,
-            )
 
         resolved_entity_id = await apply_runtime_state(
             self._client,
@@ -1158,24 +1097,24 @@ class AutomationConfigTools:
         config_hash: str | None,
         force_replace: bool,
         config: dict[str, Any],
-    ) -> tuple[_Target, dict[str, Any] | None]:
-        """Read a write's target: its stored body, or None for an unused config id.
+    ) -> tuple[_Target, StoredItem | None]:
+        """Read a write's target: what is stored, or None for an unused config id.
 
-        The hash check, or the requirement of one before replacing, runs on the
-        stored body. A hash naming nothing stored is RESOURCE_NOT_FOUND, an
+        The hash check runs on the stored body, unless Core's editor compares
+        the hash as it saves; so does the requirement of a hash before
+        replacing. A hash naming nothing stored is RESOURCE_NOT_FOUND, an
         entity_id with no stored body CONFIG_NOT_FOUND: only an unused config id
         creates.
         """
         target = await self._resolve_target(entity_id, with_entity=False)
-        stored = await self._read_stored(target.config_id)
+        stored = await read_stored(self._client, "automation", target.config_id)
         if stored is None:
             if config_hash is not None or entity_id.startswith("automation."):
                 await self._raise_automation_not_found(entity_id, target)
             return target, None
         if config_hash is not None:
-            self._verify_hash(
-                compute_config_hash(stored), config_hash, entity_id, "set"
-            )
+            if not stored.core_compares:
+                self._verify_hash(stored.version, config_hash, entity_id, "set")
         else:
             # Naming both aliases shows a reused id (#2407) for what it is.
             require_replace_hash(
@@ -1185,7 +1124,7 @@ class AutomationConfigTools:
                 read="ha_config_get_automation(hash_only=False)",
                 edit_modes="python_transform",
                 force_replace=force_replace,
-                detail=f"It is stored as {stored.get('alias')!r}; this write "
+                detail=f"It is stored as {stored.config.get('alias')!r}; this write "
                 f"would replace it with {config.get('alias')!r}. ",
                 create_instead="To create a separate automation, omit entity_id "
                 "and remove config['id']",
@@ -1236,17 +1175,24 @@ class AutomationConfigTools:
         )
 
     async def _get_automation_config_internal(
-        self, entity_id: str
+        self,
+        entity_id: str,
+        config_hash: str | None = None,
+        action: str = "python_transform",
     ) -> tuple[dict[str, Any], str, _Target]:
         """Resolve and read an existing automation: (stored body, its hash, target).
 
-        Raises when nothing is stored under it (see _raise_automation_not_found).
+        Raises when nothing is stored under it (see _raise_automation_not_found),
+        or when it is not at ``config_hash``: a transform runs on, and a delete
+        over REST removes, only the version the caller read.
         """
         target = await self._resolve_target(entity_id)
-        stored = await self._read_stored(target.config_id)
+        stored = await read_stored(self._client, "automation", target.config_id)
         if stored is None:
             await self._raise_automation_not_found(entity_id, target)
-        return stored, compute_config_hash(stored), target
+        if config_hash is not None:
+            self._verify_hash(stored.version, config_hash, entity_id, action)
+        return stored.config, stored.version, target
 
     @staticmethod
     def _check_input_guards(config_dict: dict[str, Any], entity_id: str | None) -> None:
@@ -1333,11 +1279,14 @@ class AutomationConfigTools:
                 default=True,
             ),
         ] = True,
+        config_hash: DeleteHashParam = None,
     ) -> dict[str, Any]:
         """Delete a Home Assistant automation permanently.
 
         A disabled automation is removed too. The returned `automation_id` is
-        the resolved entity_id, falling back to the input.
+        the resolved entity_id, falling back to the input; `deleted_config` is
+        the config that was stored (from Home Assistant 2027.1 on, with the
+        ha_mcp_tools component).
 
         EXAMPLES:
         - Delete automation: ha_config_remove_automation("automation.old_automation")
@@ -1360,7 +1309,18 @@ class AutomationConfigTools:
                 )
 
             try:
-                result = await self._client.delete_automation_config(target.config_id)
+                deleted = await delete_stored(
+                    self._client, "automation", target.config_id, config_hash
+                )
+                if deleted is None and config_hash is not None:
+                    await self._get_automation_config_internal(
+                        entity_id, config_hash, "delete"
+                    )
+                result: dict[str, Any] = (
+                    {"unique_id": target.config_id, "deleted_config": deleted}
+                    if deleted is not None
+                    else await self._client.delete_automation_config(target.config_id)
+                )
             except HomeAssistantAPIError as e:
                 if e.status_code == 404:
                     await self._raise_automation_not_found(entity_id, target)
