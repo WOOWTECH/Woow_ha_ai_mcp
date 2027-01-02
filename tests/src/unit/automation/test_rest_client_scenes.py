@@ -16,14 +16,16 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from ha_mcp.client.exceptions import SceneIdNotAnEntityError
+from ha_mcp.client.rest.scenes import (
+    SceneResolution,
+    SceneStorageConfigNotFoundError,
+)
 from ha_mcp.client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantClient,
     HomeAssistantCommandError,
     HomeAssistantConnectionError,
-    SceneIdNotAnEntityError,
-    SceneResolution,
-    SceneStorageConfigNotFoundError,
 )
 
 from .._command_faults import dropped_on, pooled_socket, registry_lookup_failing
@@ -39,7 +41,7 @@ RENAMED = {"id": "original_storage_key", "name": "Renamed scene", "entities": EN
 
 
 async def _stored(client: HomeAssistantClient, storage_key: str) -> dict[str, Any]:
-    result = await client.get_scene_config(storage_key, _resolved=True)
+    result = await client.get_scene_config(storage_key)
     config: dict[str, Any] = result["config"]
     return config
 
@@ -190,19 +192,6 @@ async def test_reading_a_yaml_scene_without_an_id_says_it_is_not_editable(
         await config_client.get_scene_config("yaml_only")
 
     assert (exc_info.value.platform, exc_info.value.scene_id) == (None, "yaml_only")
-
-
-async def test_a_resolved_storage_key_is_read_without_a_lookup(
-    hass: HomeAssistant, config_client: HomeAssistantClient, sent: AsyncMock
-) -> None:
-    await load(hass, "scene", [RENAMED])
-
-    result = await config_client.get_scene_config(
-        "original_storage_key", _resolved=True
-    )
-
-    assert result["config"]["name"] == RENAMED["name"]
-    sent.assert_not_awaited()
 
 
 # --- writing ------------------------------------------------------------------------

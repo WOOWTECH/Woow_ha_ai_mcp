@@ -101,12 +101,18 @@
         "offset": {
           "type": "int",
           "description": "Proxy mode only. HTTP: skip this many items in a JSON array response.",
-          "default": 0
+          "default": 0,
+          "constraints": {
+            "ge": 0
+          }
         },
         "limit": {
           "type": "int | None",
           "description": "Proxy mode only. HTTP: return at most this many items from a JSON array response.",
-          "default": null
+          "default": null,
+          "constraints": {
+            "ge": 0
+          }
         },
         "websocket": {
           "type": "bool",
@@ -365,32 +371,27 @@
   {
     "name": "ha_manage_pipeline",
     "title": "Manage Assist",
-    "description": "Manage Assist through its integrations' own WebSocket commands and services, and call the tools of the LLM APIs registered in Home Assistant: pipelines, conversation agents, speech engines, satellites, timer lists, and the tools integrations give assistants.\n\nNot for exposing entities to voice assistants (ha_get_entity,\nha_set_entity), not for controlling devices (ha_call_assist), and not\nfor ha-mcp's own tools, which are called directly.\n\nUse it to read and change pipelines, list what their fields accept\n(agents, engines, voices, wake words), read the debug record of past\nruns, configure satellites and the voice assistants of Home Assistant\nCloud, run a sentence through a pipeline ('assist_pipeline/run',\ncollected until the run ends) or straight to an agent\n('conversation/process'), test what the built-in agent matches\n('conversation/agent/homeassistant/debug'), and read and change timers.\nCore validates each call against the command's schema and answers with\nits own result and error text. With llm_api it reaches the tools an\nLLM API hands a conversation agent, with no agent set up: Core's\nAssist and Home Assistant APIs, an integration's own (KNX's, or a\ncustom integration's such as Spook's) and those of MCP servers added\nto Home Assistant. Read the API's api_prompt before its first call; the\ntool runs as this server's Home Assistant user and its result comes\nback whole. ha_list_services(catalog=\"llm_tools\") searches the tools\nof every API. The listing and the LLM APIs need the ha_mcp_tools\ncomponent.\n\nCaveats: assist_pipeline/run and conversation/process execute what the\nsentence matches. The tool sends no audio. The cloud commands also\ncover remote access, webhooks and the cloud account, not only voice. A\npipeline delete returns the pipeline as stored (deleted_pipeline;\npipeline_before_delete on an error). An LLM API tool does what its\nannotations say (command without data); in Read Only Mode only\nthose Home Assistant annotates read_only are called.\n\nExamples:\n- ha_manage_pipeline(integration=\"tts\")\n- ha_manage_pipeline(command=\"assist_pipeline/pipeline/list\")\n- ha_manage_pipeline(command=\"assist_pipeline/run\", data={\"start_stage\": \"intent\", \"end_stage\": \"intent\", \"input\": {\"text\": \"turn on the kitchen light\"}, \"pipeline\": \"<id>\"})\n- ha_manage_pipeline(command=\"conversation/process\", data={\"text\": \"what time is it\", \"device_id\": \"<satellite device>\"})\n- ha_manage_pipeline(command=\"timer_list.create_timer\", data={\"entity_id\": \"timer_list.kitchen\", \"duration\": \"00:05:00\"})\n- ha_manage_pipeline(llm_api=\"homeassistant\")\n- ha_manage_pipeline(llm_api=\"homeassistant\", command=\"homeassistant__render_template\")\n- ha_manage_pipeline(llm_api=\"homeassistant\", command=\"homeassistant__render_template\", data={\"template\": \"{{ now() }}\"})",
+    "description": "Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists.\n\nNot for exposing entities to voice assistants (ha_get_entity,\nha_set_entity), and not for controlling devices or calling the tools\nHome Assistant gives assistants (ha_call_assist).\n\nUse it to read and change pipelines, list what their fields accept\n(agents, engines, voices, wake words), read the debug record of past\nruns, configure satellites and the voice assistants of Home Assistant\nCloud, run a sentence through a pipeline ('assist_pipeline/run',\ncollected until the run ends) or straight to an agent\n('conversation/process'), test what the built-in agent matches\n('conversation/agent/homeassistant/debug'), and read and change timers.\nCore validates each call against the command's schema and answers with\nits own result and error text. The listing needs the ha_mcp_tools\ncomponent.\n\nCaveats: assist_pipeline/run and conversation/process execute what the\nsentence matches. The tool sends no audio. The cloud commands also\ncover remote access, webhooks and the cloud account, not only voice. A\npipeline delete returns the pipeline as stored (deleted_pipeline;\npipeline_before_delete on an error).\n\nExamples:\n- ha_manage_pipeline(integration=\"tts\")\n- ha_manage_pipeline(command=\"assist_pipeline/pipeline/list\")\n- ha_manage_pipeline(command=\"assist_pipeline/run\", data={\"start_stage\": \"intent\", \"end_stage\": \"intent\", \"input\": {\"text\": \"turn on the kitchen light\"}, \"pipeline\": \"<id>\"})\n- ha_manage_pipeline(command=\"conversation/process\", data={\"text\": \"what time is it\", \"device_id\": \"<satellite device>\"})\n- ha_manage_pipeline(command=\"timer_list.create_timer\", data={\"entity_id\": \"timer_list.kitchen\", \"duration\": \"00:05:00\"})",
     "inputSchema": {
       "properties": {
         "command": {
           "type": "str | None",
-          "description": "An Assist integration's WebSocket command (a slash, e.g. 'tts/engine/voices') or service (a dot, e.g. 'timer_list.create_timer'; ha_list_services lists them). With llm_api: a tool of that API. Omit to list the commands.",
+          "description": "An Assist integration's WebSocket command (a slash, e.g. 'tts/engine/voices') or service (a dot, e.g. 'timer_list.create_timer'; ha_list_services lists them). Omit to list the commands.",
           "default": null
         },
         "integration": {
           "type": "_Integration | None",
-          "description": "Without a command: list this integration's commands with their request schemas. Omit to list only the names, of every integration, and the LLM APIs.",
-          "default": null
-        },
-        "llm_api": {
-          "type": "str | None",
-          "description": "An LLM API registered in Home Assistant, by the id the listing gives it (Core's 'assist' and 'homeassistant', or an integration's own); command then names one of its tools. Alone: the instructions the API gives a model (api_prompt) and its tools' names and titles. With command: the tool's description, annotations and parameter schema. With command and data: call the tool.",
+          "description": "Without a command: list this integration's commands with their request schemas. Omit to list only the names, of every integration.",
           "default": null
         },
         "data": {
           "type": "dict[str, Any] | None",
-          "description": "The command's fields as its schema in the listing names them, a service's service data, or an LLM API tool's arguments ({} for a tool without any). A command's data may not hold 'id', 'type' or keys starting with '_'.",
+          "description": "The command's fields as its schema in the listing names them, or a service's service data. A command's data may not hold 'id', 'type' or keys starting with '_'.",
           "default": null
         },
         "listen": {
           "type": "float",
-          "description": "Seconds to keep collecting a subscription's events after its answer, e.g. for 'timer_list/item/subscribe'. Events sent before the answer are always returned. Without effect on a service, a run or an LLM API tool.",
+          "description": "Seconds to keep collecting a subscription's events after its answer, e.g. for 'timer_list/item/subscribe'. Events sent before the answer are always returned. Without effect on a service or a run.",
           "default": 0,
           "constraints": {
             "ge": 0,
@@ -457,7 +458,7 @@
   {
     "name": "ha_config_remove_automation",
     "title": "Remove Automation",
-    "description": "Delete a Home Assistant automation permanently.\n\nA disabled automation is removed too. The returned `automation_id` is\nthe resolved entity_id, falling back to the input.\n\nEXAMPLES:\n- Delete automation: ha_config_remove_automation(\"automation.old_automation\")\n- Delete by config id: ha_config_remove_automation(\"1712345678901\")",
+    "description": "Delete a Home Assistant automation permanently.\n\nA disabled automation is removed too. The returned `automation_id` is\nthe resolved entity_id, falling back to the input; `deleted_config` is\nthe config that was stored (from Home Assistant 2027.1 on, with the\nha_mcp_tools component).\n\nEXAMPLES:\n- Delete automation: ha_config_remove_automation(\"automation.old_automation\")\n- Delete by config id: ha_config_remove_automation(\"1712345678901\")",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -468,6 +469,10 @@
           "type": "bool",
           "description": "Wait for automation to be fully removed before returning.",
           "default": true
+        },
+        "config_hash": {
+          "type": "DeleteHashParam",
+          "default": null
         }
       },
       "required": [
@@ -488,7 +493,7 @@
   {
     "name": "ha_config_set_automation",
     "title": "Create or Update Automation",
-    "description": "Create or update a Home Assistant automation.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n\nPrefer native triggers/conditions/actions over templates in logic\npositions; templates belong only in `data.*`, notification text,\n`event_data` and `variables`. The best-practice checker reports\nviolations under `best_practice_warnings` — fix them before\nre-submitting. `triggers-and-conditions.md`, `automation-actions.md` and\n`template-guidelines.md` ship under `skill_content` by default. Test any unavoidable template\nwith ha_eval_template first.\n\nConsider a dedicated tool first: a state snapshot with no trigger ->\nha_config_set_scene; a value derived from other entities ->\nha_config_set_helper(helper_type='template'); a counter / timer /\nschedule / boolean -> ha_config_set_helper.\n\nMODES (pick one; each except run_sequence can also take `enabled`,\nwhich alone with `entity_id` turns the automation on or off without\ntouching config):\n- python_transform: surgical edits to an existing automation. Requires\n  entity_id and config_hash from ha_config_get_automation(). Operates on\n  the stored config exactly as ha_config_get_automation returns it, e.g.\n  python_transform=\"config['triggers'].append({'trigger': 'state', 'entity_id': 'binary_sensor.motion', 'to': 'on'})\"\n- config: new automations or full restructures. Regular automations have\n  triggers and actions; blueprint automations have use_blueprint\n  {path, input}. Home Assistant validates the config, and a rejection\n  carries its own error text.\n- take_control_of_blueprint: convert a blueprint-backed automation into a\n  standalone one. Takes no config of its own.\n- run_sequence (no other mode, enabled, run_actions or category;\n  entity_id, config_hash and wait=False are ignored, with a warning): e.g.\n  one step of the automation. The automation's trigger and variables\n  do not apply.\n\nIDENTITY: omit entity_id and config['id'] to create with a generated ID.\nReusing an entity_id targets the same automation even if the alias\nchanges. `operation` says whether the write created or updated it.\n\nEXAMPLES:\n- Create: ha_config_set_automation(config={\"alias\": \"Morning Lights\", \"triggers\": [{\"trigger\": \"time\", \"at\": \"07:00:00\"}], \"actions\": [{\"action\": \"light.turn_on\", \"target\": {\"area_id\": \"bedroom\"}}]})\n- From a blueprint: ha_config_set_automation(config={\"alias\": \"Motion Light Kitchen\", \"use_blueprint\": {\"path\": \"homeassistant/motion_light.yaml\", \"input\": {\"motion_entity\": \"binary_sensor.kitchen_motion\", \"light_target\": {\"entity_id\": \"light.kitchen\"}}}})\n- Update: current = ha_config_get_automation(entity_id=\"automation.x\"); ha_config_set_automation(entity_id=\"automation.x\", config_hash=current[\"config_hash\"], config={...})\n- Disable: ha_config_set_automation(entity_id=\"automation.x\", enabled=False)\n- Run now: ha_config_set_automation(entity_id=\"automation.x\", run_actions=True)\n- Run one action: ha_config_set_automation(run_sequence=[{\"action\": \"light.turn_on\", \"target\": {\"entity_id\": \"light.kitchen\"}}])\n- Take control: ha_config_set_automation(entity_id=\"automation.x\", take_control_of_blueprint=True)\n\nTAKE CONTROL is one-way: later blueprint edits stop reaching the\nautomation; to change an input value, update 'use_blueprint.input'\ninstead. Home Assistant can still count the automation as a user of the\nblueprint, and refuse to delete that one, while its config runs exactly\nas the blueprint's did: until it is edited or removed or Home Assistant\nrestarts, not on a reload. The response names the blueprint in\n`took_control_of_blueprint`. To preview the rendering without writing\nanything, use ha_manage_blueprints(action=\"substitute\", path=..., input=...).",
+    "description": "Create or update a Home Assistant automation.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n\nPrefer native triggers/conditions/actions over templates in logic\npositions; templates belong only in `data.*`, notification text,\n`event_data` and `variables`. The best-practice checker reports\nviolations under `best_practice_warnings` — fix them before\nre-submitting. `triggers-and-conditions.md`, `automation-actions.md` and\n`template-guidelines.md` ship under `skill_content` by default. Test any unavoidable template\nwith ha_eval_template first.\n\nConsider a dedicated tool first: a state snapshot with no trigger ->\nha_config_set_scene; a value derived from other entities ->\nha_config_set_helper(helper_type='template'); a counter / timer /\nschedule / boolean -> ha_config_set_helper.\n\nMODES (pick one; each except run_sequence can also take `enabled`,\nwhich alone with `entity_id` turns the automation on or off without\ntouching config):\n- python_transform: surgical edits to an existing automation. Requires\n  entity_id and config_hash from ha_config_get_automation(). Operates on\n  the stored config exactly as ha_config_get_automation returns it, e.g.\n  python_transform=\"config['triggers'].append({'trigger': 'state', 'entity_id': 'binary_sensor.motion', 'to': 'on'})\"\n- config: new automations or full restructures. Regular automations have\n  triggers and actions; blueprint automations have use_blueprint\n  {path, input}. Home Assistant validates the config, and a rejection\n  carries its own error text.\n- take_control_of_blueprint: see TAKE CONTROL below.\n- run_sequence (no other mode, enabled, run_actions or category;\n  entity_id, config_hash and wait=False are ignored, with a warning): e.g.\n  one step of the automation. The automation's trigger and variables\n  do not apply.\n\nIDENTITY: omit entity_id and config['id'] to create with a generated ID.\nReusing an entity_id targets the same automation even if the alias\nchanges. `operation` says whether the write created or updated it.\n\nEXAMPLES:\n- Create: ha_config_set_automation(config={\"alias\": \"Morning Lights\", \"triggers\": [{\"trigger\": \"time\", \"at\": \"07:00:00\"}], \"actions\": [{\"action\": \"light.turn_on\", \"target\": {\"area_id\": \"bedroom\"}}]})\n- From a blueprint: ha_config_set_automation(config={\"alias\": \"Motion Light Kitchen\", \"use_blueprint\": {\"path\": \"homeassistant/motion_light.yaml\", \"input\": {\"motion_entity\": \"binary_sensor.kitchen_motion\", \"light_target\": {\"entity_id\": \"light.kitchen\"}}}})\n- Update: current = ha_config_get_automation(entity_id=\"automation.x\"); ha_config_set_automation(entity_id=\"automation.x\", config_hash=current[\"config_hash\"], config={...})\n- Disable: ha_config_set_automation(entity_id=\"automation.x\", enabled=False)\n- Run now: ha_config_set_automation(entity_id=\"automation.x\", run_actions=True)\n- Run one action: ha_config_set_automation(run_sequence=[{\"action\": \"light.turn_on\", \"target\": {\"entity_id\": \"light.kitchen\"}}])\n- Take control: ha_config_set_automation(entity_id=\"automation.x\", take_control_of_blueprint=True)\n\nTAKE CONTROL is one-way: later blueprint edits stop reaching the\nautomation; to change an input value, update 'use_blueprint.input'\ninstead. Home Assistant can still count the automation as a user of the\nblueprint, and refuse to delete that one, while its config runs exactly\nas the blueprint's did: until it is edited or removed or Home Assistant\nrestarts, not on a reload. The response names the blueprint in\n`took_control_of_blueprint`. ha_manage_blueprints(action=\"substitute\",\npath=..., input=...) previews the blueprint's own rendering without\nwriting anything; what the automation sets itself is not in it.",
     "inputSchema": {
       "properties": {
         "config": {
@@ -517,12 +522,12 @@
         },
         "take_control_of_blueprint": {
           "type": "bool",
-          "description": "Convert a blueprint-backed automation into an editable standalone one -- the UI's \"Take control\". Renders the blueprint with its current inputs and saves the result over the same automation, which keeps its entity_id, alias and description and then has its own triggers/conditions/actions and no 'use_blueprint'. Requires entity_id; mutually exclusive with config and python_transform.",
+          "description": "Convert a blueprint-backed automation into an editable standalone one, like the UI's \"Take control\". Renders the blueprint with its current inputs and saves the result over the same automation, which keeps its entity_id and what it sets itself (such as mode) and has its own triggers/conditions/actions and no 'use_blueprint'. Requires entity_id; takes no config or python_transform.",
           "default": false
         },
         "category": {
           "type": "str | None",
-          "description": "Category ID to assign to this automation. Use ha_config_get_category(scope='automation') to list available categories, or ha_config_set_category() to create one.",
+          "description": "Category ID to assign to this automation. Use ha_config_get_category(scope='automation') to list available categories, or ha_config_set_category() to create one. '' or ' ' clears it.",
           "default": null
         },
         "wait": {
@@ -579,7 +584,7 @@
       "properties": {
         "action": {
           "type": "Literal['list', 'get', 'import', 'save', 'delete', 'substitute']",
-          "description": "'list' installed blueprints, 'get' one blueprint's metadata/inputs/YAML, 'import' one from a URL, 'save' YAML text to a blueprint path, 'delete' an installed one, or 'substitute' to render a standalone config (the UI's \"Take control\")"
+          "description": "'list' installed blueprints, 'get' one blueprint's metadata/inputs/YAML, 'import' one from a URL, 'save' YAML text to a blueprint path, 'delete' an installed one, or 'substitute' to render a blueprint and inputs into a standalone config"
         },
         "domain": {
           "type": "str | None",
@@ -640,7 +645,7 @@
   {
     "name": "ha_config_get_calendar_events",
     "title": "Get Calendar Events",
-    "description": "Get calendar events from a calendar entity within a time range.\n\nReturns each event's summary, start, end, description and location,\nplus the uid, recurrence_id and rrule when the calendar provides them\n(the edit and remove tools use uid and recurrence_id). To find calendar\nentities, use ha_search(domain_filter='calendar').\n\nEXAMPLES:\n- Next week (defaults): ha_config_get_calendar_events(\"calendar.family\")\n- Date range: ha_config_get_calendar_events(\"calendar.work\", start=\"2024-01-01T00:00:00\", end=\"2024-01-31T23:59:59\")",
+    "description": "Get calendar events from a calendar entity within a time range.\n\nReturns each event's summary, start, end, description and location,\nplus the uid, recurrence_id and rrule when the calendar provides them\n(the edit and remove tools use uid and recurrence_id). From Home\nAssistant 2027.1, with the ha_mcp_tools component, the events come from\nHome Assistant's own calendar tool, and can_update_events and\ncan_delete_events tell whether the calendar takes those edits. That tool\nreturns only part of a window with many events and then sets truncated\n(total_available counts what it returned): ask for a shorter window. To\nfind calendar entities, use ha_search(domain_filter='calendar').\n\nEXAMPLES:\n- Next week (defaults): ha_config_get_calendar_events(\"calendar.family\")\n- Date range: ha_config_get_calendar_events(\"calendar.work\", start=\"2024-01-01T00:00:00\", end=\"2024-01-31T23:59:59\")",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -659,8 +664,11 @@
         },
         "max_results": {
           "type": "int",
-          "description": "Maximum number of events to return",
-          "default": 20
+          "description": "Maximum number of events to return; 0 returns no events",
+          "default": 20,
+          "constraints": {
+            "ge": 0
+          }
         }
       },
       "required": [
@@ -996,7 +1004,7 @@
   {
     "name": "ha_config_get_dashboard",
     "title": "Get Dashboard",
-    "description": "Get Lovelace dashboards: list them, read one config, or search their cards.\n\nNot for a render alone: ha_get_dashboard_screenshot (screenshot beta\nfeature) returns images without the config. Not for entity discovery:\nuse ha_search.\n\nThe parameters pick the mode:\n- list_only=True: storage and YAML dashboards alike.\n- Any of query / entity_id / card_type / heading searches cards and\n  header cards, AND-ing the criteria, in url_path or, when it is\n  omitted, every storage dashboard. View badges answer entity_id and\n  query, and heading excludes them. Cards nested at any depth count,\n  including custom cards' own keys such as groups[].cards[].card.\n  Nesting is found heuristically, under the keys cards, card,\n  custom_fields and states; a card under any other key is read only\n  as its parent's text, by query. Each match has a jq_path and a\n  python_path to append to `config` in\n  ha_config_set_dashboard(python_transform=...), e.g.\n  f'config{m[\"python_path\"]}[\"icon\"] = \"mdi:x\"'. Each match carries its\n  dashboard's url_path and config_hash; a one-dashboard search also\n  returns the config_hash at the top level.\n- Otherwise the full config of url_path (the default dashboard when\n  omitted) is returned; with view_path only that view, while config_hash\n  still covers the full config. stored_config is false (config null)\n  when Home Assistant holds no config for the dashboard.\n\nCaveats: config_hash stays the same across reads of an unchanged config.\nSearches stop at 200 matches (`truncated`). A search across dashboards\nskips YAML dashboards (HA resolves !secret in them) and, without a\ncurrent ha_mcp_tools component, the default dashboard (with a warning);\nname either by url_path.\nStrategy dashboards have no stored cards to search. An unknown view_path\nerrors and lists the available ones.\n\nEXAMPLES:\n- List all dashboards: ha_config_get_dashboard(list_only=True)\n- Get one view only: ha_config_get_dashboard(url_path=\"lovelace-mobile\", view_path=\"office\")\n- Find cards by entity (wildcards allowed): ha_config_get_dashboard(url_path=\"my-dash\", entity_id=\"sensor.temperature_*\")\n- Find heading: ha_config_get_dashboard(url_path=\"my-dash\", heading=\"Climate\", card_type=\"heading\")\n- Which dashboards use an entity: ha_config_get_dashboard(query=\"light.bedroom\")\n- A card type's editor form (omit card_type to list types; an unnamed or\n  flatten group's fields sit at the card's top level, a named group's\n  under its name): ha_config_get_dashboard(card_type=\"tile\", describe=True)",
+    "description": "Get Lovelace dashboards: list them, read one config, or search their cards.\n\nNot for a render alone: ha_get_dashboard_screenshot (screenshot beta\nfeature) returns images without the config. Not for entity discovery:\nuse ha_search.\n\nThe parameters pick the mode:\n- list_only=True: storage and YAML dashboards alike.\n- Any of query / entity_id / card_type / heading searches cards and\n  header cards, AND-ing the criteria, in url_path or, when it is\n  omitted, every storage dashboard. View badges answer entity_id and\n  query, and heading excludes them. Cards nested at any depth count,\n  including custom cards' own keys such as groups[].cards[].card.\n  Nesting is found heuristically, under the keys cards, card,\n  custom_fields and states; a card under any other key is read only\n  as its parent's text, by query. Each match has a jq_path and a\n  python_path to append to `config` in\n  ha_config_set_dashboard(python_transform=...), e.g.\n  f'config{m[\"python_path\"]}[\"icon\"] = \"mdi:x\"'. Each match carries its\n  dashboard's url_path and config_hash; a one-dashboard search also\n  returns the config_hash at the top level.\n- view_index: read a view before editing it alone with\n  ha_config_set_dashboard(view_index=...).\n- Otherwise the full config of url_path (the default dashboard when\n  omitted) is returned; with view_path only that view, while config_hash\n  still covers the full config. stored_config is false (config null)\n  when Home Assistant holds no config for the dashboard.\n\nCaveats: config_hash stays the same across reads of an unchanged config.\nSearches stop at 200 matches (`truncated`). A search across dashboards\nskips YAML dashboards (HA resolves !secret in them) and, without a\ncurrent ha_mcp_tools component, the default dashboard (with a warning);\nname either by url_path.\nStrategy dashboards have no stored cards to search. An unknown view_path\nerrors and lists the available ones.\n\nEXAMPLES:\n- List all dashboards: ha_config_get_dashboard(list_only=True)\n- Get one view only: ha_config_get_dashboard(url_path=\"lovelace-mobile\", view_path=\"office\")\n- Find cards by entity (wildcards allowed): ha_config_get_dashboard(url_path=\"my-dash\", entity_id=\"sensor.temperature_*\")\n- Find heading: ha_config_get_dashboard(url_path=\"my-dash\", heading=\"Climate\", card_type=\"heading\")\n- Which dashboards use an entity: ha_config_get_dashboard(query=\"light.bedroom\")\n- A card type's editor form (omit card_type to list types; an unnamed or\n  flatten group's fields sit at the card's top level, a named group's\n  under its name): ha_config_get_dashboard(card_type=\"tile\", describe=True)",
     "inputSchema": {
       "properties": {
         "url_path": {
@@ -1053,6 +1061,10 @@
           "type": "bool",
           "description": "Return card_type's editor form from HA's frontend",
           "default": false
+        },
+        "view_index": {
+          "type": "ReadViewIndexParam",
+          "default": null
         }
       }
     },
@@ -1116,7 +1128,7 @@
   {
     "name": "ha_config_set_dashboard",
     "title": "Create or Update Dashboard",
-    "description": "Create or update a Home Assistant dashboard.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n`dashboard-guide.md` ships under `skill_content` by default. A card's\nfields: ha_config_get_dashboard(card_type=..., describe=True).\n\nMODES (pick one):\n- patch: edit known paths with literal values using JSON Patch\n  add/remove/replace/test and config_hash, e.g.\n  patch=[{\"op\": \"replace\", \"path\": \"/views/0/title\", \"value\": \"Home\"}].\n  move/copy are unsupported. Full guide:\n  https://github.com/homeassistant-ai/ha-mcp/blob/master/docs/dashboard-edits.md\n- python_transform: loops or pattern-based changes across cards and views,\n  e.g. 'config[\"views\"][0][\"cards\"].append({\"type\": \"button\", \"entity\": \"light.bedroom\"})'.\n  After delete/add operations indices shift, so chain multiple ops in ONE\n  expression where possible; a later call needs a fresh config_hash from\n  ha_config_get_dashboard().\n- config: new dashboards only, or a full restructure. Replaces everything.\n\nUse ha_config_get_dashboard(entity_id=...) to get the path of any card,\nand ha_search / ha_get_overview to find entity IDs — never guess them.\nFor visual re-checks after the write, use ha_get_dashboard_screenshot\n(when available) instead of re-sending config.\n\ntitle/icon/require_admin/show_in_sidebar/set_default can be sent in a\nmetadata-only call or alongside a full config replacement, never with\npython_transform or patch. Built-in dashboards have no config. Their\nsettings, overview_preferences and the default dashboard are not in the\nedit backups; `previous` in the reply holds what the call replaced.\n\nEXAMPLE:\nha_config_set_dashboard(url_path=\"home-dashboard\", title=\"Home Overview\",\n    config={\"views\": [{\"title\": \"Home\", \"type\": \"sections\", \"sections\": [{\"title\": \"Climate\", \"cards\": [{\"type\": \"tile\", \"entity\": \"climate.living_room\"}]}]}]})\n\nThis tool manages storage-mode dashboards only. YAML-mode dashboards (a\n.yaml file registered under ``lovelace: dashboards:`` in\nconfiguration.yaml) are edited in their .yaml file;\n``ha_config_set_yaml`` can update the ``lovelace:`` registration but\nnot the dashboard body.",
+    "description": "Create or update a Home Assistant dashboard.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n`dashboard-guide.md` ships under `skill_content` by default. A card's\nfields: ha_config_get_dashboard(card_type=..., describe=True).\n\nMODES (pick one):\n- patch: edit known paths with literal values using JSON Patch\n  add/remove/replace/test and config_hash, e.g.\n  patch=[{\"op\": \"replace\", \"path\": \"/views/0/title\", \"value\": \"Home\"}].\n  move/copy are unsupported. Full guide:\n  https://github.com/homeassistant-ai/ha-mcp/blob/master/docs/dashboard-edits.md\n- python_transform: loops or pattern-based changes across cards and views,\n  e.g. 'config[\"views\"][0][\"cards\"].append({\"type\": \"button\", \"entity\": \"light.bedroom\"})'.\n  After delete/add operations indices shift, so chain multiple ops in ONE\n  expression where possible; a later call needs a fresh config_hash from\n  ha_config_get_dashboard().\n- config: new dashboards only, or a full restructure. Replaces everything.\n- one view: view_index and config_version with config, python_transform or\n  view_action='delete'; view_action='save' with config and no view_index\n  adds a view. The reply's `views` has every view's new config_version.\n\nUse ha_config_get_dashboard(entity_id=...) to get the path of any card,\nand ha_search / ha_get_overview to find entity IDs — never guess them.\nFor visual re-checks after the write, use ha_get_dashboard_screenshot\n(when available) instead of re-sending config.\n\ntitle/icon/require_admin/show_in_sidebar/set_default can be sent in a\nmetadata-only call or alongside a full config replacement, never with\npython_transform or patch; an edit of one view saves the view and warns\nthat it ignored them. Built-in dashboards have\nno config. Their settings, overview_preferences and the default dashboard\nare not in the edit backups; `previous` in the reply holds what the call\nreplaced.\n\nEXAMPLE:\nha_config_set_dashboard(url_path=\"home-dashboard\", title=\"Home Overview\",\n    config={\"views\": [{\"title\": \"Home\", \"type\": \"sections\", \"sections\": [{\"title\": \"Climate\", \"cards\": [{\"type\": \"tile\", \"entity\": \"climate.living_room\"}]}]}]})\n\nThis tool manages storage-mode dashboards only. YAML-mode dashboards (a\n.yaml file registered under ``lovelace: dashboards:`` in\nconfiguration.yaml) are edited in their .yaml file;\n``ha_config_set_yaml`` can update the ``lovelace:`` registration but\nnot the dashboard body.",
     "inputSchema": {
       "properties": {
         "url_path": {
@@ -1130,12 +1142,12 @@
         },
         "python_transform": {
           "type": "str | None",
-          "description": "Python expression to transform existing dashboard config. Mutually exclusive with config and patch. Requires config_hash for validation. See PYTHON TRANSFORM SECURITY below for allowed operations. Examples: Simple: python_transform=\"config['views'][0]['cards'][0]['icon'] = 'mdi:lamp'\" Pattern: python_transform=\"for card in config['views'][0]['cards']: if 'light' in card.get('entity', ''): card['icon'] = 'mdi:lightbulb'\" Multi-op: python_transform=\"config['views'][0]['cards'][0]['icon'] = 'mdi:lamp'; del config['views'][0]['cards'][2]\" \n\nPYTHON TRANSFORM SECURITY:\n\n✅ ALLOWED:\n- Dictionary/list access: config['views'][0]['cards'][1]\n- Slicing: config['views'][0]['cards'][1:3]\n- Assignment: config['key'] = 'value'\n- Deletion: del config['key'] or config.pop('key')\n- List methods: append, insert, pop, remove, clear, extend, index, count, sort,\n  reverse\n- Dict methods: update, get, setdefault, keys, values, items, pop, clear\n- Loops: for, if/else, pass, break, continue\n- Comprehensions: [x for x in ...], {k: v for ...}, (x for x in ...)\n- Ternary: x if condition else y\n- Iterable unpacking (* in calls/literals): f(*xs), [*xs, y]\n- Dict unpacking (**) in calls and dict literals: {**d, 'k': v}\n- Keyword arguments: func(key=value)\n- Lambdas (e.g. for `key=`): sorted(items, key=lambda x: x['score'])\n- Guards (a failed guard raises and the config is not changed):\n  one match: [a] = [a for a in config['actions'] if a.get('alias') == 'Y']\n  a value: [a] = [a for a in [config['actions'][2]] if a['data']['v'] == 1]\n- String methods: startswith, endswith, lower, upper, casefold, title,\n  capitalize, strip, lstrip, rstrip, removeprefix, removesuffix, split, join,\n  replace, count, index\n- Safe builtins: isinstance, len, range, enumerate, zip, sorted, reversed,\n  min, max, sum, abs, any, all, round, str, int, float, bool, list, dict,\n  tuple, set\n\n❌ FORBIDDEN:\n- Imports: import, from, __import__\n- File operations: open, read, write\n- Attributes other than the methods above: config['key'], not config.key\n- Dangerous builtins: eval, exec, compile, getattr, setattr, delattr, hasattr\n- Function definitions: def, class\n- Exception handling: try/except (validate with isinstance/in/.get() instead)\n- While loops: use bounded for loops or comprehensions instead",
+          "description": "Python expression to transform existing dashboard config. Mutually exclusive with config and patch. Requires config_hash, or for one view its config_version. See PYTHON TRANSFORM SECURITY below for allowed operations. Examples: Simple: python_transform=\"config['views'][0]['cards'][0]['icon'] = 'mdi:lamp'\" Pattern: python_transform=\"for card in config['views'][0]['cards']: if 'light' in card.get('entity', ''): card['icon'] = 'mdi:lightbulb'\" Multi-op: python_transform=\"config['views'][0]['cards'][0]['icon'] = 'mdi:lamp'; del config['views'][0]['cards'][2]\" \n\nPYTHON TRANSFORM SECURITY:\n\n✅ ALLOWED:\n- Dictionary/list access: config['views'][0]['cards'][1]\n- Slicing: config['views'][0]['cards'][1:3]\n- Assignment: config['key'] = 'value'\n- Deletion: del config['key'] or config.pop('key')\n- List methods: append, insert, pop, remove, clear, extend, index, count, sort,\n  reverse\n- Dict methods: update, get, setdefault, keys, values, items, pop, clear\n- Loops: for, if/else, pass, break, continue\n- Comprehensions: [x for x in ...], {k: v for ...}, (x for x in ...)\n- Ternary: x if condition else y\n- Iterable unpacking (* in calls/literals): f(*xs), [*xs, y]\n- Dict unpacking (**) in calls and dict literals: {**d, 'k': v}\n- Keyword arguments: func(key=value)\n- Lambdas (e.g. for `key=`): sorted(items, key=lambda x: x['score'])\n- Guards (a failed guard raises and the config is not changed):\n  one match: [a] = [a for a in config['actions'] if a.get('alias') == 'Y']\n  a value: [a] = [a for a in [config['actions'][2]] if a['data']['v'] == 1]\n- String methods: startswith, endswith, lower, upper, casefold, title,\n  capitalize, strip, lstrip, rstrip, removeprefix, removesuffix, split, join,\n  replace, count, index\n- Safe builtins: isinstance, len, range, enumerate, zip, sorted, reversed,\n  min, max, sum, abs, any, all, round, str, int, float, bool, list, dict,\n  tuple, set\n\n❌ FORBIDDEN:\n- Imports: import, from, __import__\n- File operations: open, read, write\n- Attributes other than the methods above: config['key'], not config.key\n- Dangerous builtins: eval, exec, compile, getattr, setattr, delattr, hasattr\n- Function definitions: def, class\n- Exception handling: try/except (validate with isinstance/in/.get() instead)\n- While loops: use bounded for loops or comprehensions instead",
           "default": null
         },
         "config_hash": {
           "type": "str | None",
-          "description": "Config hash from ha_config_get_dashboard for optimistic locking. REQUIRED for python_transform and patch, and for config replacing an existing dashboard's saved config unless force_replace (validates dashboard unchanged).",
+          "description": "Config hash from ha_config_get_dashboard for optimistic locking. REQUIRED for python_transform and patch, and for config replacing an existing dashboard's saved config unless force_replace (validates dashboard unchanged). Not used with view_index.",
           "default": null
         },
         "force_replace": {
@@ -1206,6 +1218,18 @@
         },
         "card_check_hold_minutes": {
           "type": "CardCheckHoldParam",
+          "default": null
+        },
+        "view_action": {
+          "type": "ViewActionParam",
+          "default": null
+        },
+        "view_index": {
+          "type": "ViewIndexParam",
+          "default": null
+        },
+        "config_version": {
+          "type": "ConfigVersionParam",
           "default": null
         }
       },
@@ -1361,7 +1385,7 @@
   {
     "name": "ha_get_device",
     "title": "Get Device (incl. Zigbee/ZHA/Z2M, Z-Wave and Matter)",
-    "description": "Get device information with pagination, including Zigbee (ZHA/Z2M) and Z-Wave JS devices.\n\nWithout device_id/entity_id: Lists devices with optional filters and pagination.\nWith device_id or entity_id: Returns full detail for that specific device.\n\n**List devices (paginated):**\n- First page: ha_get_device()\n- Next page: ha_get_device(offset=50)\n- By area: ha_get_device(area_id=\"living_room\")\n- By integration: ha_get_device(integration=\"zigbee2mqtt\")\n- Full details in list: ha_get_device(detail_level=\"full\", limit=10)\n\n**Single device lookup (Core's whole row, its entity rows and linked_devices):**\n- By device_id: ha_get_device(device_id=\"abc123\")\n- By entity_id: ha_get_device(entity_id=\"light.living_room\")\nAlso returns `related` (what uses the device: automations, scripts,\nscenes, areas...) and `device_automations` (its device triggers,\nconditions and actions), as the device page shows them.\n\n**Zigbee:** integration=\"zha\" or \"zigbee2mqtt\". Returns ieee_address; a single\nlookup returns ZHA's record of the device (zha_device).\n**MQTT / Zigbee2MQTT:** a single lookup with detail_level=\"full\" returns\nmqtt_debug_info, the topics Home Assistant uses for the device's entities\nand triggers, with their last messages (often large).\n**Z-Wave:** integration=\"zwave_js\". Single device lookup returns\nZ-Wave JS's node_id and node_status.\n**Matter:** integration=\"matter\". Returns node_diagnostics (network type,\nreachability, IPs, fabrics). For management use ha_manage_radio.",
+    "description": "Get device information with pagination, including Zigbee (ZHA/Z2M) and Z-Wave JS devices.\n\nWithout device_id/entity_id: Lists devices with optional filters and pagination.\nWith device_id or entity_id: Returns full detail for that specific device.\n\n**List devices (paginated):**\n- First page: ha_get_device()\n- Next page: ha_get_device(offset=50)\n- By area: ha_get_device(area_id=\"living_room\")\n- By integration: ha_get_device(integration=\"zigbee2mqtt\")\n- Full details in list: ha_get_device(detail_level=\"full\", limit=10)\n\n**Single device lookup (Core's whole row, its entity rows and linked_devices):**\n- By device_id: ha_get_device(device_id=\"abc123\")\n- By entity_id: ha_get_device(entity_id=\"light.living_room\")\nAlso returns `related` (what uses the device: automations, scripts,\nscenes, areas..., as full lists of IDs; related_type adds their names, from\nHome Assistant 2027.1 with the ha_mcp_tools component) and `device_automations`\n(its device triggers, conditions and actions), as the device page shows them.\n\n**Zigbee:** integration=\"zha\" or \"zigbee2mqtt\". Returns ieee_address; a single\nlookup returns ZHA's record of the device (zha_device).\n**MQTT / Zigbee2MQTT:** a single lookup with detail_level=\"full\" returns\nmqtt_debug_info, the topics Home Assistant uses for the device's entities\nand triggers, with their last messages (often large).\n**Z-Wave:** integration=\"zwave_js\". Single device lookup returns\nZ-Wave JS's node_id and node_status.\n**Matter:** integration=\"matter\". Returns node_diagnostics (network type,\nreachability, IPs, fabrics). For management use ha_manage_radio.",
     "inputSchema": {
       "properties": {
         "device_id": {
@@ -1410,6 +1434,14 @@
           "type": "Literal['summary', 'full']",
           "default": "summary",
           "description": "'summary': the main fields of each device's registry row (id, names, manufacturer, model, areas, disabled_by, parent and via device) with integration and radio hints. 'full': the whole registry row with the same hints, plus the device's entity-registry rows. A single-device lookup has all of these either way; 'full' adds an MQTT device's mqtt_debug_info."
+        },
+        "related_type": {
+          "type": "RelatedType",
+          "default": null
+        },
+        "related_offset": {
+          "type": "RelatedOffset",
+          "default": 0
         }
       }
     },
@@ -1558,7 +1590,7 @@
   {
     "name": "ha_get_entity",
     "title": "Get Entity",
-    "description": "Get entity registry entries, or without an entity the registry settings and exposed entities.\n\nReturns each entry as Home Assistant's `config/entity_registry/get` /\n`get_entries` sends it, plus the enrichment keys below.\n\nRESOLVER MODE:\nPass unique_id to resolve it to its entity_id(s). It can match several\nentities — all are returned in entity_entries with a `matches` count.\n\nWhen config_entry_id is non-null, pass it to\n``ha_get_integration(entry_id=..., include_options=True)`` to read that\nentry's config, e.g. a helper's.\n\nEnrichment on an entity_id or unique_id lookup, served by the\nha_mcp_tools component: `full_name` (the name Home Assistant shows; null\nwhen it has none), `has_entity_name`, `effective_area_id` (the area Home\nAssistant places the entity in, by its device if it has none itself) with\nits name in `area` and its floor's in `floor`, and `label_names`, the names\nof the entity's own `labels`.\n\nVOICE ASSISTANT EXPOSURE:\nAn entry's stored exposure is in its `options`, per assistant;\nha_set_entity(expose_to=...) sets it. An entity without a registry entry\nthat Home Assistant stores exposure for returns `entity_entry: null` with\nthat in `options`, `exposed_to` (the assistants stored as exposed) and\n`is_exposed_anywhere`, in a list call under `unregistered_entities`.\n\nWITHOUT entity_id AND unique_id: returns the registry-wide state:\n`settings` (Home Assistant's `config/entity_registry/settings/get`) and\n`exposed_entities` (its `homeassistant/expose_entity/list`), with `count`\nand a per-assistant `summary`. The map holds only what is stored as exposed:\nan entity missing from it is stored as not exposed, or has nothing stored.\nThe component adds `assistants`, each assistant's `expose_new_entities`, and\n`entity_info`: for each listed entity the enrichment above, the label names\nunder `labels`, and its state's `friendly_name`, which can differ from\n`full_name` and is the only name of an entity without a registry entry.\n\nRELATED TOOLS: ha_set_entity() to modify these properties; ha_get_state()\nfor current state/attributes; ha_search() to find entities.\n\nEXAMPLES:\n- Resolve a unique_id: ha_get_entity(unique_id=\"00:11:22:33\", domain=\"sensor\")\n- Registry settings and all exposed entities: ha_get_entity()",
+    "description": "Get entity registry entries, or without an entity the registry settings and exposed entities.\n\nReturns each entry as Home Assistant's `config/entity_registry/get` /\n`get_entries` sends it, plus the enrichment keys below.\n\nRESOLVER MODE:\nPass unique_id to resolve it to its entity_id(s). It can match several\nentities — all are returned in entity_entries with a `matches` count.\n\nWhen config_entry_id is non-null, pass it to\n``ha_get_integration(entry_id=..., include_options=True)`` to read that\nentry's config, e.g. a helper's.\n\nEnrichment on an entity_id or unique_id lookup, served by the\nha_mcp_tools component: `full_name` (the name Home Assistant shows; null\nwhen it has none), `has_entity_name`, `effective_area_id` (the area Home\nAssistant places the entity in, by its device if it has none itself) with\nits name in `area` and its floor's in `floor`, and `label_names`, the names\nof the entity's own `labels`.\n\nVOICE ASSISTANT EXPOSURE:\nAn entry's stored exposure is in its `options`, per assistant;\nha_set_entity(expose_to=...) sets it. An entity without a registry entry\nthat Home Assistant stores exposure for returns `entity_entry: null` with\nthat in `options`, `exposed_to` (the assistants stored as exposed) and\n`is_exposed_anywhere`, in a list call under `unregistered_entities`.\n\nWITHOUT entity_id AND unique_id: returns the registry-wide state:\n`settings` (Home Assistant's `config/entity_registry/settings/get`) and\n`exposed_entities` (its `homeassistant/expose_entity/list`), with `count`\nand a per-assistant `summary`. The map holds only what is stored as exposed:\nan entity missing from it is stored as not exposed, or has nothing stored.\nThe component adds `assistants`, each assistant's `expose_new_entities`, and\n`entity_info`: for each listed entity the enrichment above, the label names\nunder `labels`, and its state's `friendly_name`, which can differ from\n`full_name` and is the only name of an entity without a registry entry.\n\nCORE'S OWN TOOLS: include and related_type add Home Assistant's own\nanswers for one entity, also for one without a registry entry; related_type\nalso finds what still uses a removed entity. They need Home Assistant\n2027.1 and the ha_mcp_tools component; warnings name a part that is missing.\n\nRELATED TOOLS: ha_set_entity() to modify these properties; ha_get_state()\nfor current state/attributes; ha_search() to find entities.\n\nEXAMPLES:\n- Resolve a unique_id: ha_get_entity(unique_id=\"00:11:22:33\", domain=\"sensor\")\n- Registry settings and all exposed entities: ha_get_entity()\n- Why is it unavailable: ha_get_entity(\"light.porch\", include=[\"details\"])\n- What uses it: ha_get_entity(\"light.porch\", related_type=\"all\")",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -1585,6 +1617,18 @@
           "type": "str | None",
           "description": "Without entity_id and unique_id: list only the entities exposed to this voice assistant, an ID Home Assistant knows (e.g. 'conversation'). Adds `assistant` and its `expose_new_entities` flag; leaves out `summary` and `assistants`.",
           "default": null
+        },
+        "include": {
+          "type": "IncludeParts",
+          "default": null
+        },
+        "related_type": {
+          "type": "RelatedType",
+          "default": null
+        },
+        "related_offset": {
+          "type": "RelatedOffset",
+          "default": 0
         }
       }
     },
@@ -1628,7 +1672,7 @@
   {
     "name": "ha_set_entity",
     "title": "Set Entity",
-    "description": "Update entity registry entries, or without entity_id the registry-wide settings.\n\nAllows modifying entity metadata such as area assignment, display name,\nicon, \"Show As\" device class override, per-domain registry options,\nenabled/disabled state, visibility, aliases, labels, voice assistant\nexposure, and entity_id rename in a single call.\n\nBULK OPERATIONS:\nWhen entity_id is a list of two or more, only labels, categories, enabled, hidden, and expose_to are supported.\nOther parameters (area_id, name, use_device_name, icon, device_class, options, aliases, use_entity_name_alias, new_entity_id, new_device_name) require single entity.\nA row whose registry update or exposure write failed has the code its single call would give; write_outcome_unknown=true marks a write sent without an answer, which may have been applied.\n\nSHOW AS / DEVICE CLASS: a device_class change applies instantly, no reload\nneeded.\n\nREGISTRY OPTIONS: multi-domain options are sent as separate registry\nupdates because HA's WS schema requires options_domain + options to be\npaired one domain at a time.\n\nENTITY ID RENAME: Voice exposure settings are preserved automatically.\n\nWARNING: Renaming an entity_id does NOT update references in automations,\nscripts, templates, or dashboards. All consumers of the old entity_id must\nbe updated manually — HA does not propagate the rename automatically.\n\nRename limitation: an entity without a unique ID cannot be renamed.\n\nREGISTRY-WIDE SETTINGS: for the parameters sent, the reply has Home\nAssistant's `settings`, the `expose_new_entities` written, and the values\nthey replace\n(`previous_settings`, `previous_expose_new_entities`). ha_get_entity()\nreads them.\n\nUse ha_search() or ha_get_device() to find entity IDs.\nUse ha_config_get_label() to find available label IDs.\n\nEXAMPLES:\n- Assign to area: ha_set_entity(\"sensor.temp\", area_id=\"living_room\")\n- Set Show As: ha_set_entity(\"binary_sensor.zone_10\", device_class=\"window\")\n- Set sensor precision: ha_set_entity(\"sensor.power\", options={\"sensor\": {\"display_precision\": 2}})\n- Stop exposing new entities to Alexa: ha_set_entity(expose_new_entities={\"cloud.alexa\": false})\n- Rename entity and device: ha_set_entity(\"light.old\", new_entity_id=\"light.new\", new_device_name=\"New Lamp\")\n- Add labels to multiple: ha_set_entity([\"light.a\", \"light.b\"], labels=[\"new\"], label_operation=\"add\")\n- Expose to Alexa: ha_set_entity(\"light.lamp\", expose_to={\"cloud.alexa\": True})\n\nAUTOMATIONS:\nFor automations, enabled=False is blocked: use\nha_config_set_automation(entity_id=\"automation.xxx\", enabled=False)\n(or enabled=True to re-enable).",
+    "description": "Update entity registry entries, or without entity_id the registry-wide settings.\n\nAllows modifying entity metadata such as area assignment, display name,\nicon, \"Show As\" device class override, per-domain registry options,\nenabled/disabled state, visibility, aliases, labels, voice assistant\nexposure, and entity_id rename in a single call.\n\nBULK OPERATIONS:\nWhen entity_id is a list of two or more, only labels, categories, enabled, hidden, and expose_to are supported.\nOther parameters (area_id, name, use_device_name, icon, device_class, options, aliases, use_entity_name_alias, new_entity_id, new_device_name, vacuum_areas) require single entity.\nA row whose registry update or exposure write failed has the code its single call would give; write_outcome_unknown=true marks a write sent without an answer, which may have been applied.\n\nSHOW AS / DEVICE CLASS: a device_class change applies instantly, no reload\nneeded.\n\nREGISTRY OPTIONS: multi-domain options are sent as separate registry\nupdates because HA's WS schema requires options_domain + options to be\npaired one domain at a time.\n\nENTITY ID RENAME: Voice exposure settings are preserved automatically.\n\nWARNING: Renaming an entity_id does NOT update references in automations,\nscripts, templates, or dashboards. All consumers of the old entity_id must\nbe updated manually — HA does not propagate the rename automatically.\n\nRename limitation: an entity without a unique ID cannot be renamed.\n\nREGISTRY-WIDE SETTINGS: for the parameters sent, the reply has Home\nAssistant's `settings`, the `expose_new_entities` written, and the values\nthey replace\n(`previous_settings`, `previous_expose_new_entities`). ha_get_entity()\nreads them.\n\nUse ha_search() or ha_get_device() to find entity IDs.\nUse ha_config_get_label() to find available label IDs.\n\nEXAMPLES:\n- Assign to area: ha_set_entity(\"sensor.temp\", area_id=\"living_room\")\n- Set Show As: ha_set_entity(\"binary_sensor.zone_10\", device_class=\"window\")\n- Set sensor precision: ha_set_entity(\"sensor.power\", options={\"sensor\": {\"display_precision\": 2}})\n- Stop exposing new entities to Alexa: ha_set_entity(expose_new_entities={\"cloud.alexa\": false})\n- Rename entity and device: ha_set_entity(\"light.old\", new_entity_id=\"light.new\", new_device_name=\"New Lamp\")\n- Add labels to multiple: ha_set_entity([\"light.a\", \"light.b\"], labels=[\"new\"], label_operation=\"add\")\n- Expose to Alexa: ha_set_entity(\"light.lamp\", expose_to={\"cloud.alexa\": True})\n\nAUTOMATIONS:\nFor automations, enabled=False is blocked: use\nha_config_set_automation(entity_id=\"automation.xxx\", enabled=False)\n(or enabled=True to re-enable).",
     "inputSchema": {
       "properties": {
         "entity_id": {
@@ -1730,6 +1774,10 @@
           "type": "bool",
           "description": "False leaves each entity's entity_entry (its full registry entry) out of the reply, which keeps a large bulk reply small; ha_get_entity reads the entries.",
           "default": true
+        },
+        "vacuum_areas": {
+          "type": "VacuumAreas",
+          "default": null
         }
       }
     },
@@ -2414,7 +2462,7 @@
       "Helper Entities",
       "Integrations"
     ],
-    "source_file": "tools_integrations.py"
+    "source_file": "tools_integrations_remove.py"
   },
   {
     "name": "ha_get_automation_traces",
@@ -2751,7 +2799,7 @@
   {
     "name": "ha_manage_logs",
     "title": "Manage Recorder, Statistics and Logs",
-    "description": "Manage Home Assistant's recorder, its long-term statistics and its logs.\n\nWHEN NOT TO USE:\nFor reading recorded states or statistics values use ha_get_history,\nfor reading log entries ha_get_logs, and for one integration's debug\nlogging ha_set_integration with log_level.\n\nWHEN TO USE:\nTo purge or pause the recorder, to list the recorder's statistics and\nCore's issues with them, to fix a statistic (clear it, adjust a sum,\nchange its unit, import rows), to run the fixes a statistics repair\nlists (statistics_issue.fixes in the repairs of ha_get_system_health\nand ha_get_overview), and to write to or clear the system log, set\nlog levels or add a logbook entry.\n\nCAVEATS:\nEach call runs one Core operation; Core validates its fields and its\nrefusal comes back with its own error code. Call with describe=True\nfirst when the fields are not known. With the HA-MCP component a\nrecorder write returns once the recorder has finished it, and a\nrecorder action returns `recorder`: Core's recorder/info fields plus\n`enabled` (what recorder.disable turns off; `recording` does not\nchange), the purge settings and the oldest state. Without the\ncomponent it holds recorder/info only. A statistics command that names\nstatistics (Core's `statistic_id` / `statistic_ids` fields) also\nreturns Core's metadata for them as `statistics_metadata`, read\nafter the write. Core also lists a statistic a sensor still\nprovides, so after a clear read its statistics to see the rows went.\nPurges and statistics clears cannot be undone.\n\nEXAMPLES:\n- ha_manage_logs(action=\"recorder/adjust_sum_statistics\", describe=True)\n- ha_manage_logs(action=\"recorder/clear_statistics\", data={\"statistic_ids\": [\"sensor.old_meter\"]})\n- ha_manage_logs(action=\"recorder/list_statistic_ids\", query=\"gas meter\")\n- ha_manage_logs(action=\"system_log.write\", data={\"message\": \"checkpoint\"})",
+    "description": "Manage Home Assistant's recorder, its long-term statistics and its logs.\n\nWHEN NOT TO USE:\nFor reading recorded states or statistics values use ha_get_history,\nfor reading log entries ha_get_logs, and for one integration's debug\nlogging ha_set_integration with log_level.\n\nWHEN TO USE:\nTo purge or pause the recorder, to list the recorder's statistics and\nCore's issues with them, to fix a statistic (clear it, adjust a sum,\nchange its unit, import rows), to fix what a statistics repair reports\n(its data in the repairs of ha_get_system_health and\nha_get_overview), and to write to or clear the system log, set\nlog levels or add a logbook entry.\n\nCAVEATS:\nEach call runs one Core operation; Core validates its fields and its\nrefusal comes back with its own error code. Call with describe=True\nfirst when the fields are not known. With the HA-MCP component a\nrecorder write returns once the recorder has finished it, and a\nrecorder action returns `recorder`: Core's recorder/info fields plus\n`enabled` (what recorder.disable turns off; `recording` does not\nchange), the purge settings and the oldest state. Without the\ncomponent it holds recorder/info only. A statistics command that names\nstatistics (Core's `statistic_id` / `statistic_ids` fields) also\nreturns Core's metadata for them as `statistics_metadata`, read\nafter the write. Core also lists a statistic a sensor still\nprovides, so after a clear read its statistics to see the rows went.\nPurges and statistics clears cannot be undone.\n\nEXAMPLES:\n- ha_manage_logs(action=\"recorder/adjust_sum_statistics\", describe=True)\n- ha_manage_logs(action=\"recorder/clear_statistics\", data={\"statistic_ids\": [\"sensor.old_meter\"]})\n- ha_manage_logs(action=\"recorder/list_statistic_ids\", query=\"gas meter\")\n- ha_manage_logs(action=\"system_log.write\", data={\"message\": \"checkpoint\"})",
     "inputSchema": {
       "properties": {
         "action": {
@@ -2954,12 +3002,11 @@
   {
     "name": "ha_get_system_health",
     "title": "Get System Health (incl. ZHA/Z-Wave/Thread/Matter networks)",
-    "description": "Get Home Assistant system health, including Zigbee (ZHA), Z-Wave JS, Thread and Matter networks.\n\nReturns health check results from integrations, system resources, and\nconnectivity; available information varies by installation type and\nloaded integrations. Each domain carries the ``name`` and key ``labels``\nthe System information dialog shows. Checks that Home Assistant runs in\nthe background are awaited up to a deadline; one still running shows as\npending, with a warning. Optional sections are selected with `include`.\n\nNot for one integration's diagnostics: use\nha_get_integration(entry_id=..., include_diagnostics=True). Not for themes: use\nha_manage_theme(action='list'). Not for a single device's radio state:\nuse ha_get_device. Use this tool for the state of the whole\ninstallation: health checks, repairs, radio networks, Supervisor,\nstartup times and the configuration check.\n\nThe result may include ``ha_mcp_update`` ``{current, latest,\nupdate_available}``. When update_available is true, tell the user a newer\nha-mcp release is available (with ``python_required``, give ``upgrade_command``).\n\nEXAMPLES:\n- ha_get_system_health(include=[\"repairs\", \"zha_network\", \"zwave_network\", \"config_check\"])\n- ha_get_system_health(include=[\"supervisor\", \"integration_startup\"])",
+    "description": "Get Home Assistant system health, including Zigbee (ZHA), Z-Wave JS, Thread and Matter networks.\n\nReturns health check results from integrations, system resources, and\nconnectivity; available information varies by installation type and\nloaded integrations. Each domain carries the ``name`` and key ``labels``\nthe System information dialog shows. Checks that Home Assistant runs in\nthe background are awaited up to a deadline; one still running shows as\npending, with a warning. Optional sections are selected with `include`.\n\nNot for one integration's diagnostics: use\nha_get_integration(entry_id=..., include_diagnostics=True). Not for themes: use\nha_manage_theme(action='list'). Not for a single device's radio state:\nuse ha_get_device. Use this tool for the state of the whole\ninstallation: health checks, repairs, radio networks, Supervisor,\nstartup times, the configuration check, the devices seen on the network,\nserial ports and the web server.\n\nThe result may include ``ha_mcp_update`` ``{current, latest,\nupdate_available}``. When update_available is true, tell the user a newer\nha-mcp release is available (with ``python_required``, give ``upgrade_command``).\n\nEXAMPLES:\n- ha_get_system_health(include=[\"repairs\", \"zha_network\", \"zwave_network\", \"config_check\"])\n- ha_get_system_health(include=[\"supervisor\", \"integration_startup\"])\n- ha_get_system_health(include=[\"dhcp_devices\"], discovery_offset=50)",
     "inputSchema": {
       "properties": {
         "include": {
-          "type": "list[Literal['repairs', 'zha_network', 'zha_network_full', 'zwave_network', 'thread_network', 'matter_network', 'integration_startup', 'database_usage', 'supervisor', 'config_check', 'dead_entities', 'config_flows', 'config_entry_health']] | None",
-          "description": "Extra sections: 'repairs' (Repair items with the data the Repairs page reads and, with the HA-MCP component, Core's title and description, and a statistics repair's statistics_issue: its dialog's text and fixes; active only unless include_dismissed_repairs=True); 'zha_network' (up to 50 devices with LQI and RSSI), 'zha_network_full' (up to 25 complete device records); 'zwave_network' (Z-Wave JS driver connection, controller and node status); 'thread_network' (the Thread datasets Home Assistant knows, and its OTBR border routers; no network keys); 'matter_network' (what the Matter panel reads: Core's Matter config entry and network topology, nodes and connections capped at 50 each). With ha_mcp_tools, the ZHA, Z-Wave and Matter sections show Core's first enabled, non-ignored config entry and read the radio only while it is loaded; 'supervisor' (Supervisor installs: resolution info with the unhealthy and unsupported reasons, and the Core and Supervisor container stats); 'integration_startup' (each integration's setup time in seconds, slowest first); 'database_usage' (the recorder database size per table, entity and statistic, as the Storage card shows it, the 50 largest entities and statistics); 'config_check' (validate the HA configuration, the pre-restart check ha_restart runs automatically; returns Core's {result: valid|invalid, errors, warnings}, the messages as one string or null; warnings alone stay valid); 'dead_entities' (orphaned/stale entity-registry entries: config_entry_orphans whose owning integration instance is gone, and stale_restored entries HA restored on startup that the loaded integration no longer provides, each with entity_id + platform for cleanup via ha_remove_entity; unknown-state entities and merely-offline devices are excluded); 'config_flows' (the config flows no user started: discovered devices and re-authentication requests); 'config_entry_health' (with the HA-MCP component: each entry the integration health dialog rates other than ok, with its rating: state, unavailable entities, Repairs issues, log errors and warnings, flows needing attention).",
+          "type": "HealthSections",
           "default": null
         },
         "include_dismissed_repairs": {
@@ -2971,6 +3018,10 @@
           "type": "bool | None",
           "description": "Analyze the recorder database now instead of returning the report Home Assistant cached (null when it has none). Only meaningful when 'database_usage' is in include; a large database takes a while to analyze: repeat the call if it times out.",
           "default": false
+        },
+        "discovery_offset": {
+          "type": "DiscoveryOffset",
+          "default": 0
         }
       }
     },
@@ -3311,12 +3362,12 @@
   },
   {
     "name": "ha_manage_radio",
-    "title": "Manage Radios (Z-Wave / Zigbee / Matter / Thread)",
-    "description": "Manage Z-Wave, Zigbee (ZHA), Matter and Thread through their integrations' own WebSocket commands and services.\n\nNot for firmware from update entities (ha_manage_updates) or from a\nfile: the Z-Wave panel's firmware upload stays in the Home Assistant\nUI. ha_get_device and ha_get_system_health read device and network\nstatus without managing anything.\n\nUse it for node status, inclusion and exclusion, S2 key exchange,\ninterview and reconfigure, configuration parameters, statistics,\ngroups and bindings, cluster reads and writes, commissioning,\nnetwork backup and channel, Thread datasets and border routers. A\nslash names a WebSocket command, a dot a service (zwave_js.ping,\nzha.remove). Core validates each call against the command's schema\nand answers with its own error text. The listing needs the ha_mcp_tools\ncomponent for the commands, and also gives each integration's services\nand config entries. Controller commands take the entry_id from the\nlisting in data; the tool does not fill it in. ha_get_device gives a\nZigbee device's ieee.\n\nCaveats: the command's subscription is closed when the call returns,\nso an inclusion keeps running in the integration, while\nthread/discover_routers stops; a command that still held it gets a\nwarning that later events were not collected. S2 inclusion: run\nzwave_js/add_node with listen; the reply says how to answer Core's\nprompts. Most commands need a Home Assistant administrator.\n\nExamples:\n- ha_manage_radio(radio=\"zwave\")\n- ha_manage_radio(radio=\"zwave\", command=\"zwave_js/node_status\", data={\"device_id\": \"<from ha_get_device>\"})\n- ha_manage_radio(radio=\"zwave\", command=\"zwave_js/add_node\", data={\"entry_id\": \"<from the listing>\"}, listen=60)\n- ha_manage_radio(radio=\"zigbee\", command=\"zha.remove\", data={\"ieee\": \"00:11:22:33:44:55:66:77\"}, confirm=True)\n- ha_manage_radio(radio=\"thread\", command=\"thread/list_datasets\")",
+    "title": "Manage Radios (Z-Wave / Zigbee / Matter / Thread / LoRaWAN)",
+    "description": "Manage Z-Wave, Zigbee (ZHA), Matter, Thread and LoRaWAN through their integrations' own WebSocket commands and services.\n\nNot for firmware from update entities (ha_manage_updates) or from a\nfile: the Z-Wave panel's firmware upload stays in the Home Assistant\nUI. ha_get_device and ha_get_system_health read device and network\nstatus without managing anything.\n\nUse it for node status, inclusion and exclusion, S2 key exchange,\ninterview and reconfigure, configuration parameters, statistics,\ngroups and bindings, cluster reads and writes, commissioning,\nnetwork backup and channel, Thread datasets and border routers. A\nslash names a WebSocket command, a dot a service (zwave_js.ping,\nzha.remove). Core validates each call against the command's schema\nand answers with its own error text. The listing needs the ha_mcp_tools\ncomponent for the commands, and also gives each integration's services\nand config entries (LoRaWAN has none: lorawan/devices/list names its\nnetwork servers). Controller commands take the entry_id from the\nlisting in data; the tool does not fill it in. ha_get_device gives a\nZigbee device's ieee.\n\nCaveats: the command's subscription is closed when the call returns,\nso an inclusion keeps running in the integration, while\nthread/discover_routers stops; a command that still held it gets a\nwarning that later events were not collected. S2 inclusion: run\nzwave_js/add_node with listen; the reply says how to answer Core's\nprompts. Most commands need a Home Assistant administrator.\n\nExamples:\n- ha_manage_radio(radio=\"zwave\")\n- ha_manage_radio(radio=\"zwave\", command=\"zwave_js/node_status\", data={\"device_id\": \"<from ha_get_device>\"})\n- ha_manage_radio(radio=\"zwave\", command=\"zwave_js/add_node\", data={\"entry_id\": \"<from the listing>\"}, listen=60)\n- ha_manage_radio(radio=\"zigbee\", command=\"zha.remove\", data={\"ieee\": \"00:11:22:33:44:55:66:77\"}, confirm=True)\n- ha_manage_radio(radio=\"thread\", command=\"thread/list_datasets\")\n- Why a LoRaWAN device has no data: ha_manage_radio(radio=\"lorawan\", command=\"lorawan/devices/list\")",
     "inputSchema": {
       "properties": {
         "radio": {
-          "type": "Literal['zwave', 'zigbee', 'matter', 'thread']",
+          "type": "Literal['zwave', 'zigbee', 'matter', 'thread', 'lorawan']",
           "description": "Which radio to manage."
         },
         "command": {
@@ -3364,6 +3415,7 @@
       "openWorldHint": false
     },
     "tags": [
+      "LoRaWAN",
       "Matter",
       "Radio Management",
       "Thread",
@@ -3426,7 +3478,7 @@
   {
     "name": "ha_config_remove_scene",
     "title": "Remove Scene",
-    "description": "Delete a Home Assistant scene.\n\nEXAMPLE: ha_config_remove_scene(\"old_scene\")\n\nDeletes a scene from Home Assistant's editable scene storage\n(``scenes.yaml`` entries with an ``id``, as the UI and\nha_config_set_scene write them) or one made by ``scene.create``\n(through Core's ``scene.delete``); a scene defined elsewhere in YAML or\nby an integration is CONFIG_NOT_FOUND.\n\nThe scene is deleted even when automations or scripts reference it;\nthey are listed in ``referenced_by``. Without the\nha_mcp_tools component the result carries Home Assistant's whole\n``related`` set instead.",
+    "description": "Delete a Home Assistant scene.\n\nEXAMPLE: ha_config_remove_scene(\"old_scene\")\n\nDeletes a scene from Home Assistant's editable scene storage\n(``scenes.yaml`` entries with an ``id``, as the UI and\nha_config_set_scene write them) or one made by ``scene.create``\n(through Core's ``scene.delete``); a scene defined elsewhere in YAML or\nby an integration is CONFIG_NOT_FOUND. ``deleted_config`` is the config\nthat was stored (from Home Assistant 2027.1 on, with the ha_mcp_tools\ncomponent).\n\nThe scene is deleted even when automations or scripts reference it;\nthey are listed in ``referenced_by``. Without the\nha_mcp_tools component the result carries Home Assistant's whole\n``related`` set instead.",
     "inputSchema": {
       "properties": {
         "scene_id": {
@@ -3437,6 +3489,10 @@
           "type": "bool",
           "description": "Wait for scene to be fully removed before returning.",
           "default": true
+        },
+        "config_hash": {
+          "type": "DeleteHashParam",
+          "default": null
         }
       },
       "required": [
@@ -3481,7 +3537,7 @@
         },
         "capture_devices": {
           "type": "list[str] | None",
-          "description": "Device IDs captured as the scene editor saves a picked device: each entity of the device that has a state, is not hidden, has no entity category and is outside the domains the editor leaves out (sensors, buttons, scripts, zone, ...), without entity_only unless also in capture_entities. captured_devices in the result lists what each gave; the scene is saved even when that is nothing. Needs the ha_mcp_tools component. Requires config.",
+          "description": "Device IDs whose entities are captured: each entity Home Assistant reaches when an action targets the device (its child devices' included; not hidden, no entity category) that has a state and is of a domain a scene restores (lights, switches, covers, climate, ...; not sensors or buttons), without entity_only unless also in capture_entities. captured_devices in the result lists what each gave; the scene is saved even when that is nothing. Needs the ha_mcp_tools component. Requires config.",
           "default": null
         },
         "config_hash": {
@@ -3495,7 +3551,7 @@
         },
         "category": {
           "type": "str | None",
-          "description": "Category ID to assign to this scene. Use ha_config_get_category(scope='scene') to list available categories, or ha_config_set_category() to create one.",
+          "description": "Category ID to assign to this scene. Use ha_config_get_category(scope='scene') to list available categories, or ha_config_set_category() to create one. '' or ' ' clears it.",
           "default": null
         },
         "wait": {
@@ -3561,7 +3617,7 @@
   {
     "name": "ha_config_remove_script",
     "title": "Remove Script",
-    "description": "Delete a Home Assistant script.\n\nEXAMPLE: ha_config_remove_script(\"old_script\")\n\nDeletes a script from Home Assistant's editable script storage\n(``scripts.yaml``, as the UI and ha_config_set_script write it); a\nscript defined elsewhere in YAML is refused, naming its file.\n\nWARNING: Deleting a script that is used by automations may cause those automations to fail.",
+    "description": "Delete a Home Assistant script.\n\nEXAMPLE: ha_config_remove_script(\"old_script\")\n\nDeletes a script from Home Assistant's editable script storage\n(``scripts.yaml``, as the UI and ha_config_set_script write it); a\nscript defined elsewhere in YAML is refused, naming its file.\n``deleted_config`` is the config that was stored (from Home Assistant\n2027.1 on, with the ha_mcp_tools component).\n\nWARNING: Deleting a script that is used by automations may cause those automations to fail.",
     "inputSchema": {
       "properties": {
         "script_id": {
@@ -3572,6 +3628,10 @@
           "type": "bool",
           "description": "Wait for script to be fully removed before returning.",
           "default": true
+        },
+        "config_hash": {
+          "type": "DeleteHashParam",
+          "default": null
         }
       },
       "required": [
@@ -3592,7 +3652,7 @@
   {
     "name": "ha_config_set_script",
     "title": "Create or Update Script",
-    "description": "Create or update a Home Assistant script.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n\nPrefer native actions (`choose` / `if`, `wait_for_trigger`, `repeat`,\n`for:`) over templates in logic positions; templates belong only in\n`data.*`, notification text, `event_data` and `variables`. The\nbest-practice checker reports violations under `best_practice_warnings`.\n`automation-actions.md`, `triggers-and-conditions.md` and\n`template-guidelines.md` ship under `skill_content` by default.\n\nScripts use 'sequence', NOT 'trigger' or 'action'; for trigger-based\nexecution use ha_config_set_automation.\n\nMODES (pick one):\n- python_transform: surgical edits to an existing script. Requires\n  config_hash from ha_config_get_script(), e.g.\n  python_transform=\"config['sequence'].append({'delay': {'seconds': 5}})\"\n- config: new scripts or full restructures. Needs 'sequence' (regular) or\n  'use_blueprint' {path, input} (blueprint-based).\n- take_control_of_blueprint: convert a blueprint-backed script into a\n  standalone one. Takes no config of its own.\n- run (alone with script_id): 'start' runs the script (optional\n  variables), 'stop' stops its running executions. Write config changes\n  in a separate call first: Home Assistant signals no completion of the\n  script reload a write triggers.\n- run_sequence (alone with script_id, which is not sent): run actions\n  without storing them, e.g. one step of the script; the script's own\n  variables and field defaults do not apply, so pass what the steps\n  read in variables.\n\nEXAMPLES:\n- Create: ha_config_set_script(script_id=\"blink_light\", config={\"alias\": \"Light Blink\", \"sequence\": [{\"action\": \"light.turn_on\", \"target\": {\"entity_id\": \"light.living_room\"}}, {\"delay\": {\"seconds\": 2}}, {\"action\": \"light.turn_off\", \"target\": {\"entity_id\": \"light.living_room\"}}]})\n- From a blueprint: ha_config_set_script(script_id=\"notification_script\", config={\"alias\": \"My Notification Script\", \"use_blueprint\": {\"path\": \"notification_script.yaml\", \"input\": {\"message\": \"Hello World\"}}})\n- Take control: ha_config_set_script(script_id=\"notification_script\", take_control_of_blueprint=True)\n\nTAKE CONTROL is one-way: later blueprint edits stop reaching the script;\nto change an input value, update 'use_blueprint.input' instead. Home\nAssistant can still count the script as a user of the blueprint, and\nrefuse to delete that one, while its config runs exactly as the\nblueprint's did: until it is edited or removed or Home Assistant restarts.\nTo preview the rendering without writing, use ha_manage_blueprints(action=\"substitute\", domain=\"script\", path=..., input=...).",
+    "description": "Create or update a Home Assistant script.\n\nMUST call ha_get_skill_guide OR refer to your locally installed skills first.\n\nPrefer native actions (`choose` / `if`, `wait_for_trigger`, `repeat`,\n`for:`) over templates in logic positions; templates belong only in\n`data.*`, notification text, `event_data` and `variables`. The\nbest-practice checker reports violations under `best_practice_warnings`.\n`automation-actions.md`, `triggers-and-conditions.md` and\n`template-guidelines.md` ship under `skill_content` by default.\n\nScripts use 'sequence', NOT 'trigger' or 'action'; for trigger-based\nexecution use ha_config_set_automation.\n\nMODES (pick one):\n- python_transform: surgical edits to an existing script. Requires\n  config_hash from ha_config_get_script(), e.g.\n  python_transform=\"config['sequence'].append({'delay': {'seconds': 5}})\"\n- config: new scripts or full restructures. Needs 'sequence' (regular) or\n  'use_blueprint' {path, input} (blueprint-based).\n- take_control_of_blueprint: see TAKE CONTROL below.\n- run (alone with script_id): 'start' runs the script (optional\n  variables), 'stop' stops its running executions. Write config changes\n  in a separate call first: Home Assistant signals no completion of the\n  script reload a write triggers.\n- run_sequence (alone with script_id, which is not sent): run actions\n  without storing them, e.g. one step of the script; the script's own\n  variables and field defaults do not apply, so pass what the steps\n  read in variables.\n\nEXAMPLES:\n- Create: ha_config_set_script(script_id=\"blink_light\", config={\"alias\": \"Light Blink\", \"sequence\": [{\"action\": \"light.turn_on\", \"target\": {\"entity_id\": \"light.living_room\"}}, {\"delay\": {\"seconds\": 2}}, {\"action\": \"light.turn_off\", \"target\": {\"entity_id\": \"light.living_room\"}}]})\n- From a blueprint: ha_config_set_script(script_id=\"notification_script\", config={\"alias\": \"My Notification Script\", \"use_blueprint\": {\"path\": \"notification_script.yaml\", \"input\": {\"message\": \"Hello World\"}}})\n- Take control: ha_config_set_script(script_id=\"notification_script\", take_control_of_blueprint=True)\n\nTAKE CONTROL is one-way: later blueprint edits stop reaching the script;\nto change an input value, update 'use_blueprint.input' instead. Home\nAssistant can still count the script as a user of the blueprint, and\nrefuse to delete that one, while its config runs exactly as the\nblueprint's did: until it is edited or removed or Home Assistant restarts.\nha_manage_blueprints(action=\"substitute\", domain=\"script\", path=..., input=...) previews\nthe blueprint's own rendering without writing; what the script sets itself is not in it.",
     "inputSchema": {
       "properties": {
         "script_id": {
@@ -3620,12 +3680,12 @@
         },
         "take_control_of_blueprint": {
           "type": "bool",
-          "description": "Convert a blueprint-backed script into an editable standalone one -- the UI's \"Take control\". Renders the blueprint with its current inputs and saves the result over the same script, which keeps its script_id, alias and description and then has its own sequence and no 'use_blueprint'. Mutually exclusive with config and python_transform.",
+          "description": "Convert a blueprint-backed script into an editable standalone one, like the UI's \"Take control\". Renders the blueprint with its current inputs and saves the result over the same script, which keeps its script_id and what it sets itself (such as mode) and has its own sequence and no 'use_blueprint'. Takes no config or python_transform.",
           "default": false
         },
         "category": {
           "type": "str | None",
-          "description": "Category ID to assign to this script. Use ha_config_get_category(scope='script') to list available categories, or ha_config_set_category() to create one.",
+          "description": "Category ID to assign to this script. Use ha_config_get_category(scope='script') to list available categories, or ha_config_set_category() to create one. '' or ' ' clears it.",
           "default": null
         },
         "wait": {
@@ -3675,7 +3735,7 @@
   {
     "name": "ha_get_overview",
     "title": "Get System Overview",
-    "description": "Get AI-friendly system overview with intelligent categorization.\n\nReturns comprehensive system information at the requested detail level,\nincluding Home Assistant base_url, version, location, timezone, entity overview,\nand active persistent notifications (if any). With the HA-MCP component,\nsystem_info also names the internal and external URL Home Assistant uses\n(internal_url_in_use, external_url_in_use), ai_insights names the domains\nthe frontend can toggle and its sensor domains, home_summaries gives,\nfor each Home dashboard summary that has entity filters, the count and\nentity_ids of the entities the dashboard selects, whatever their state\n(the summary card counts only some states), and a statistics repair\ncarries statistics_issue, what the frontend's dialog for it says, and\nits fixes, each an ha_manage_logs call.\n\nDo not use this tool to inspect a known entity or a narrow set of entities.\nUse ha_get_state for one entity, ha_get_entity for registry metadata, or\nha_search with a domain or area filter. An unprojected overview collects\nsystem-wide state, service, and registry data and can be expensive on large\nHome Assistant installations.\n\nUse it for a first picture of the whole home. Domain counts and\nstates_summary do not depend on entity pagination.\n\nEntities are listed by friendly_name, the legacy state attribute. A row\nalso carries name where Home Assistant shows a different one, composed\nfrom the parent device, device and entity names (served by a current\nha_mcp_tools component).\n\nRequests whose fields= are composed only of system_info, notification,\nrepair, ai_insights, home_summaries or server metadata fields skip the\nunrelated state, service, and registry reads.\n\nWhen the ha-mcp settings-UI sidecar is running (stdio mode, e.g. Claude\nDesktop / Claude Code) the response carries ``settings_url``, the local\nURL of the tool-configuration page; in standalone HTTP / Docker modes\nwith an HTTP settings prefix it instead carries ``settings_url_hint``,\nsaying where the page is mounted and how to construct the full URL. Hand\nwhichever is present to the user when they ask how to enable or disable\ntools or change server settings.\n\nThe response also carries ``ha_mcp_update`` ``{current, latest,\nupdate_available}`` (PyPI for pip/Docker, the Supervisor store for the\napp) — proactively tell the user when ``update_available`` is true.\nIf it carries ``python_required``, the release needs that Python: give\nthe user ``upgrade_command``.\nOmitted for the ``unknown`` version, when ``HA_MCP_DISABLE_UPDATE_CHECK``\nis set, or when the update check itself failed.\n\n``mcp_client`` reports the MCP protocol version, client info and\nclient capabilities this call arrived with, for diagnosing\nclient-specific behaviour. ``capabilities: null`` means the request\ncarried none to read, not that the client declared none.",
+    "description": "Get AI-friendly system overview with intelligent categorization.\n\nReturns comprehensive system information at the requested detail level,\nincluding Home Assistant base_url, version, location, timezone, entity overview,\nand active persistent notifications (if any). With the HA-MCP component,\nsystem_info also names the internal and external URL Home Assistant uses\n(internal_url_in_use, external_url_in_use), ai_insights names the domains\nthe frontend can toggle and its sensor domains, home_summaries gives,\nfor each Home dashboard summary that has entity filters, the count and\nentity_ids of the entities the dashboard selects, whatever their state\n(the summary card counts only some states), and each repair carries\nthe data the Repairs page reads, among it a statistics repair's issue\ntype and, for a changed unit, both units.\n\nDo not use this tool to inspect a known entity or a narrow set of entities.\nUse ha_get_state for one entity, ha_get_entity for registry metadata, or\nha_search with a domain or area filter. An unprojected overview collects\nsystem-wide state, service, and registry data and can be expensive on large\nHome Assistant installations.\n\nUse it for a first picture of the whole home. Domain counts and\nstates_summary do not depend on entity pagination.\n\nEntities are listed by friendly_name, the legacy state attribute. A row\nalso carries name where Home Assistant shows a different one, composed\nfrom the parent device, device and entity names (served by a current\nha_mcp_tools component).\n\nRequests whose fields= are composed only of system_info, notification,\nrepair, ai_insights, home_summaries or server metadata fields skip the\nunrelated state, service, and registry reads.\n\nWhen the ha-mcp settings-UI sidecar is running (stdio mode, e.g. Claude\nDesktop / Claude Code) the response carries ``settings_url``, the local\nURL of the tool-configuration page; in standalone HTTP / Docker modes\nwith an HTTP settings prefix it instead carries ``settings_url_hint``,\nsaying where the page is mounted and how to construct the full URL. Hand\nwhichever is present to the user when they ask how to enable or disable\ntools or change server settings.\n\nThe response also carries ``ha_mcp_update`` ``{current, latest,\nupdate_available}`` (PyPI for pip/Docker, the Supervisor store for the\napp) — proactively tell the user when ``update_available`` is true.\nIf it carries ``python_required``, the release needs that Python: give\nthe user ``upgrade_command``.\nOmitted for the ``unknown`` version, when ``HA_MCP_DISABLE_UPDATE_CHECK``\nis set, or when the update check itself failed.\n\n``mcp_client`` reports the MCP protocol version, client info and\nclient capabilities this call arrived with, for diagnosing\nclient-specific behaviour. ``capabilities: null`` means the request\ncarried none to read, not that the client declared none.",
     "inputSchema": {
       "properties": {
         "detail_level": {
@@ -3707,6 +3767,9 @@
         "max_entities_per_domain": {
           "type": "int | None",
           "default": null,
+          "constraints": {
+            "ge": 0
+          },
           "description": "Override default entity cap per domain (minimal=10, standard/full=unlimited). 0 = no limit on entities or states. Also caps each home_summaries entry's entity_ids; its count stays complete."
         },
         "include_state": {
@@ -3828,7 +3891,7 @@
         "exact_match": {
           "type": "bool",
           "default": true,
-          "description": "Exact substring matching. Set False for fuzzy matching when the query may have typos. No effect when the ha_mcp_tools component serves the search: Home Assistant's own searches then match, typos included."
+          "description": "Exact substring matching. Set False for fuzzy matching when the query may have typos. No effect when the ha_mcp_tools component serves the search: it then matches as Home Assistant's quick bar does, typos included."
         },
         "include_hidden": {
           "type": "bool",
@@ -3893,7 +3956,10 @@
         "per_domain_limit": {
           "type": "int | None",
           "default": null,
-          "description": "When `group_by_domain=True`, cap entity-registry results per domain to this number. Ignored otherwise."
+          "constraints": {
+            "ge": 0
+          },
+          "description": "When `group_by_domain=True`, cap entity-registry results per domain to this number. Leave it out for no cap; 0 returns empty `by_domain` lists. Ignored otherwise."
         },
         "state_filter": {
           "type": "str | None",
@@ -3925,7 +3991,7 @@
             "ge": 1,
             "le": 300
           },
-          "description": "Seconds the component gives Home Assistant's frontend code for matching names and applying filters. A run stopped there answers `partial: True`: a name search keeps what Home Assistant's core found, unapplied filters list no entity.",
+          "description": "Seconds the component gives Home Assistant's frontend code for applying filters. A run stopped there answers `partial: True`: unapplied filters list no entity.",
           "default": 20
         },
         "reply_timeout": {
@@ -3952,24 +4018,42 @@
   },
   {
     "name": "ha_call_assist",
-    "title": "Control Devices",
-    "description": "Call one of Home Assistant's own Assist tools to control devices: turn on or off, open or close, lock or unlock, press a button, set a position or stop, and set lights, climate, fans, humidifiers, media players, vacuums and lawn mowers.\n\nNot for running or changing automations, scripts and scenes\n(ha_config_set_automation, ha_config_set_script,\nha_config_set_scene): Home Assistant is not shown those here, nor a\ngroup with one in it, so it does not find one that is named and leaves\none in an area out.\nNot for a service no Assist tool covers, or for an entity that is not\nexposed to Assist (ha_call_service).\n\nUse it for everyday device control. Home Assistant matches the target,\nvalidates the fields and answers with its own result; states holds each\nentity it acted on as it is afterwards, and failed why one could not be\ncontrolled. The tools and their fields come from the running Home\nAssistant, which offers a device type's tools while an entity of that\ntype is exposed to Assist.\n\nCaveats: without 'name', 'area' or 'floor' a call can act on every\nexposed entity of the tool's device type, or of the given 'domain', and\nHome Assistant takes a blank field as one not given. Needs the\nha_mcp_tools component.\n\nExamples:\n- ha_call_assist()\n- ha_call_assist(tool=\"intent__HassTurnOn\", data={\"name\": \"light.kitchen\"})\n- ha_call_assist(tool=\"intent__HassTurnOff\", data={\"area\": \"Kitchen\", \"domain\": [\"light\"]})\n- ha_call_assist(tool=\"light__HassLightSet\", data={\"name\": \"light.desk\", \"brightness\": 40})\n- ha_call_assist(tool=\"climate__HassClimateSetTemperature\", data={\"name\": \"climate.hall\", \"temperature\": 21})",
+    "title": "Control Devices and Call Assistant Tools",
+    "description": "Call one of Home Assistant's own Assist tools to control devices: turn on or off, open or close, lock or unlock, press a button, set a position or stop, and set lights, climate, fans, humidifiers, media players, vacuums and lawn mowers. With llm_api, call any tool Home Assistant or an integration gives assistants.\n\nNot for running or changing automations, scripts and scenes\n(ha_config_set_automation, ha_config_set_script,\nha_config_set_scene): Home Assistant is not shown those here, nor a\ngroup with one in it, so it does not find one that is named and leaves\none in an area out.\nNot for a service no Assist tool covers, or for an entity that is not\nexposed to Assist (ha_call_service).\nNot for ha-mcp's own tools, which are called directly.\n\nUse it for everyday device control. Home Assistant matches the target,\nvalidates the fields and answers with its own result; states holds each\nentity it acted on as it is afterwards, and failed why one could not be\ncontrolled. The tools and their fields come from the running Home\nAssistant, which offers a device type's tools while an entity of that\ntype is exposed to Assist.\n\nWith llm_api it reaches the tools an LLM API hands a conversation\nagent, with no agent set up, such as KNX's, a custom integration's\n(Spook's) and those of MCP servers added to Home Assistant. Read the\nAPI's api_prompt before its first call; the tool runs as this server's\nHome Assistant user and its result comes back whole.\nha_list_services(catalog=\"llm_tools\") searches the tools of every API.\n\nCaveats: without 'name', 'area' or 'floor' a call can act on every\nexposed entity of the tool's device type, or of the given 'domain', and\nHome Assistant takes a blank field as one not given. In Read Only\nMode only the LLM API tools Home Assistant annotates read_only are\ncalled. Tools that manage users, sessions or tokens are refused. Needs\nthe ha_mcp_tools component.\n\nExamples:\n- ha_call_assist()\n- ha_call_assist(tool=\"intent__HassTurnOn\", data={\"name\": \"light.kitchen\"})\n- ha_call_assist(tool=\"intent__HassTurnOff\", data={\"area\": \"Kitchen\", \"domain\": [\"light\"]})\n- ha_call_assist(tool=\"light__HassLightSet\", data={\"name\": \"light.desk\", \"brightness\": 40})\n- ha_call_assist(tool=\"climate__HassClimateSetTemperature\", data={\"name\": \"climate.hall\", \"temperature\": 21})\n- ha_call_assist(llm_api=\"homeassistant\")\n- ha_call_assist(llm_api=\"homeassistant\", tool=\"homeassistant__render_template\")\n- ha_call_assist(llm_api=\"homeassistant\", tool=\"homeassistant__render_template\", data={\"template\": \"{{ now() }}\"})",
     "inputSchema": {
       "properties": {
         "tool": {
           "type": "str | None",
-          "description": "The Assist tool to call, e.g. 'intent__HassTurnOn' or 'light__HassLightSet'. Omit it to list the tools with their fields.",
+          "description": "The Assist tool to call, e.g. 'intent__HassTurnOn' or 'light__HassLightSet', or with llm_api a tool of that API. Omit it to list the Assist tools with their fields and the LLM APIs.",
           "default": null
         },
         "data": {
           "type": "dict[str, Any] | None",
-          "description": "The tool's fields as the listing gives them. Most take a target: 'name' (one entity's ID, preferred, or its name or alias), 'area' or 'floor', narrowed by 'domain' (a list, e.g. ['light']).",
+          "description": "The tool's fields as the listing gives them. Most take a target: 'name' (one entity's ID, preferred, or its name or alias), 'area' or 'floor', narrowed by 'domain' (a list, e.g. ['light']). With llm_api: the tool's arguments, {} for a tool without any.",
+          "default": null
+        },
+        "llm_api": {
+          "type": "str | None",
+          "description": "An LLM API registered in Home Assistant, by the id the listing gives it (Core's 'assist' and 'homeassistant', or an integration's own). Alone: the instructions the API gives a model (api_prompt) and its tools' names and titles. With tool: the tool's description, annotations and parameter schema. With tool and data: call the tool.",
           "default": null
         },
         "wait": {
           "type": "bool",
-          "description": "Wait up to 10 seconds for the entities to report back. Those that did not are listed in unconfirmed: read them before repeating the call. The states show what was set. With false, a device that fails after the reply is not reported either.",
+          "description": "Wait up to 10 seconds for the entities to report back. Those that did not are listed in unconfirmed: read them before repeating the call. The states show what was set. With false, a device that fails after the reply is not reported either. Not used with llm_api.",
           "default": true
+        },
+        "timeout": {
+          "type": "float | None",
+          "description": "Seconds to wait for an LLM API tool's answer (default 30). Used only with llm_api.",
+          "constraints": {
+            "ge": 1,
+            "le": 600
+          },
+          "default": null
+        },
+        "BestPracticeKey": {
+          "type": "BestPracticeKeyParam",
+          "default": null
         }
       }
     },
@@ -3977,7 +4061,7 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": false,
-      "openWorldHint": false
+      "openWorldHint": true
     },
     "tags": [
       "Service & Device Control"
@@ -4134,7 +4218,7 @@
         "service_fields": {
           "type": "str | list[str] | None",
           "default": null,
-          "description": "Project each service record to only the specified keys. E.g. [\"name\", \"description\"] returns slim service records. None = full records. Unknown keys yield empty records. Available keys: name, description, domain, service, target (when present), response (when present), fields (full mode only). ws_commands records: command, dispatchable, refusal (when refused), schema, description_complete, undescribed_fields (when present), the last three in full mode only. llm_tools records: api, name, title, description, integration, annotations, schema (full mode only)."
+          "description": "Project each service record to only the specified keys. E.g. [\"name\", \"description\"] returns slim service records. None = full records. Unknown keys yield empty records. Available keys: name, description, domain, service, target (when present), response (when present), fields (full mode only). ws_commands records: command, dispatchable, refusal (when refused), schema, description_complete, undescribed_fields (when present), the last three in full mode only. llm_tools records: api, name, title, description, integration, annotations, dispatchable, refusal (when refused), schema (full mode only)."
         },
         "fields": {
           "type": "str | list[str] | None",
@@ -4144,7 +4228,7 @@
         "catalog": {
           "type": "Literal['services', 'ws_commands', 'llm_tools']",
           "default": "services",
-          "description": "What to list; the records come back under services in every catalog. 'services': registered services, for ha_call_service(domain, service), keyed 'domain.service'. 'ws_commands': the WebSocket commands registered on the running instance, custom integrations' included, keyed by command; dispatchable tells whether ha_call_service(ws_command=...) sends the command, refusal says why not and names the tool to use where there is one. Its data is judged in the call. 'llm_tools': the tools integrations provide to Core's LLM APIs (ha-mcp's own excluded), keyed 'api.name', with the schema a model gets; ha_manage_pipeline(llm_api=..., command=..., data=...) calls one. The last two need the ha_mcp_tools component."
+          "description": "What to list; the records come back under services in every catalog. 'services': registered services, for ha_call_service(domain, service), keyed 'domain.service'. 'ws_commands': the WebSocket commands registered on the running instance, custom integrations' included, keyed by command; dispatchable tells whether ha_call_service(ws_command=...) sends the command, refusal says why not and names the tool to use where there is one. Its data is judged in the call. 'llm_tools': the tools integrations provide to Core's LLM APIs (ha-mcp's own excluded), keyed 'api.name', with the schema a model gets; ha_call_assist(llm_api=..., tool=..., data=...) calls one unless dispatchable is false. The last two need the ha_mcp_tools component."
         }
       }
     },
@@ -4559,7 +4643,7 @@
       "properties": {
         "action": {
           "type": "str",
-          "description": "'list' (all pending updates, default), 'get' (details/release notes for one update), 'refresh' (have every integration check for updates now, then list), 'install' (apply pending updates), 'skip' (hide the offered version), 'clear_skipped' (re-offer a skipped version), 'set_channel' (Supervisor's release channel), 'ignore_repair' (dismiss Repairs issues, as the Repairs UI's Ignore does), 'unignore_repair' (show them again), or 'fix_repair' (run a Repairs issue's fix flow, one step per call; a statistics repair has none: with the HA-MCP component, run a fix from its statistics_issue with ha_manage_logs).",
+          "description": "'list' (all pending updates, default), 'get' (details/release notes for one update), 'refresh' (have every integration check for updates now, then list), 'install' (apply pending updates), 'skip' (hide the offered version), 'clear_skipped' (re-offer a skipped version), 'set_channel' (Supervisor's release channel), 'ignore_repair' (dismiss Repairs issues, as the Repairs UI's Ignore does), 'unignore_repair' (show them again), or 'fix_repair' (run a Repairs issue's fix flow, one step per call; a statistics repair has none: fix what its data reports with ha_manage_logs).",
           "default": "list"
         },
         "entity_ids": {

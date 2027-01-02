@@ -41,6 +41,25 @@ apart, the wording test goes in `error_wording.py` (one in `src/ha_mcp`, one in
 the component), under a comment naming the source that sends the text. `scripts/error_wording.py`
 fails Fast Checks on a wording test anywhere else and has no list.
 
+## Return what Home Assistant answered
+
+A tool returns Home Assistant's own answer: the result of a read, the item or
+result a write returns, the code and message of a refusal. HA-MCP's own fields,
+hints and suggestions go beside it and never hide, replace, rename or drop it.
+Where a write returns what it stored (`config/entity_registry/update` returns
+the `entity_entry`), the tool returns that, not the value it sent: Core may
+coerce a value, or store one the tool expected it to refuse. A call Home
+Assistant answers with nothing has nothing to pass on.
+
+This does not forbid the limits described elsewhere: query bounds, pagination
+and field selection that the result discloses, readable names and local
+timestamps, entity visibility, and the opt-in `redact_secrets`.
+
+The `discarded-reply` rule of the native-contract check fails an awaited call
+whose answer is thrown away. It goes by names in that one statement
+([what it matches](development.md#code-quality)); an answer that is kept and
+then left out of the result is for review to catch.
+
 ## Choose the authoritative path
 
 The `ha_mcp_tools` component runs inside Core and gives tools such as
@@ -262,6 +281,15 @@ A build that lacks the module (an older frontend) answers that it lacks it,
 and a page that changed so much that the read finds nothing answers that an
 HA-MCP update is needed; neither answers with a guess.
 
+A frontend rule is kept as a Python copy only when all of these hold. It only
+reads: nothing is written, refused or judged valid by it, so a copy that falls
+behind the frontend returns another answer and breaks nothing. Running the
+frontend's own code for it costs a caller seconds, measured on a live
+instance. A unit test compares the copy with the installed frontend's own
+result on the same data, so a frontend release that changes the rule fails a
+test. A maintainer approves each copy. The quick bar's entity search
+(`quick_bar_search.py`, #3590) is the one such copy.
+
 ## Frontend and custom-card semantics
 
 Dashboard configuration has no Core schema. Its meaning lives in the
@@ -340,10 +368,10 @@ metadata path. Correct related duplicated contracts in the same change.
 
 `scripts/native_contract_ratchet.py` holds the line in Fast Checks: a new or
 edited handwritten Core value, string list, server-side refusal, refusal judged
-against something read or result prose fails unless it is HA-MCP's own vocabulary or policy, or passes on or
-discloses what Core sent, with a reviewed reason; a pull request that changes
+against something read, result prose or answer thrown away fails unless it is HA-MCP's own vocabulary or policy, passes on or
+discloses what Core sent, or is a call with no answer to return, with a reviewed reason; a pull request that changes
 a file converts every copy grandfathered in it, except in the frozen
-no-component routes. What the check finds is replaced with what Home Assistant
+no-component routes and except a listed thrown-away answer. What the check finds is replaced with what Home Assistant
 serves. Where Home Assistant serves nothing to replace it with, and it guards a
 case no real client or installation reaches, it is deleted with its test, not
 kept as an exception. The

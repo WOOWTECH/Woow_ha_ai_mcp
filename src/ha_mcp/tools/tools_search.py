@@ -149,7 +149,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
                 description=(
                     "Exact substring matching. Set False for fuzzy matching when the query "
                     "may have typos. No effect when the ha_mcp_tools component serves "
-                    "the search: Home Assistant's own searches then match, typos included."
+                    "the search: it then matches as Home Assistant's quick bar does, typos included."
                 ),
             ),
         ] = True,
@@ -241,9 +241,11 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             int | None,
             Field(
                 default=None,
+                ge=0,
                 description=(
                     "When `group_by_domain=True`, cap entity-registry results "
-                    "per domain to this number. Ignored otherwise."
+                    "per domain to this number. Leave it out for no cap; 0 "
+                    "returns empty `by_domain` lists. Ignored otherwise."
                 ),
             ),
         ] = None,
@@ -339,7 +341,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             Field(
                 ge=1,
                 le=300,
-                description="Seconds the component gives Home Assistant's frontend code for matching names and applying filters. A run stopped there answers `partial: True`: a name search keeps what Home Assistant's core found, unapplied filters list no entity.",
+                description="Seconds the component gives Home Assistant's frontend code for applying filters. A run stopped there answers `partial: True`: unapplied filters list no entity.",
             ),
         ] = 20,
         reply_timeout: Annotated[
@@ -628,6 +630,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             int | None,
             Field(
                 default=None,
+                ge=0,
                 description="Override default entity cap per domain (minimal=10, standard/full=unlimited). 0 = no limit on entities or states. Also caps each home_summaries entry's entity_ids; its count stays complete.",
             ),
         ] = None,
@@ -701,9 +704,9 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
         the frontend can toggle and its sensor domains, home_summaries gives,
         for each Home dashboard summary that has entity filters, the count and
         entity_ids of the entities the dashboard selects, whatever their state
-        (the summary card counts only some states), and a statistics repair
-        carries statistics_issue, what the frontend's dialog for it says, and
-        its fixes, each an ha_manage_logs call.
+        (the summary card counts only some states), and each repair carries
+        the data the Repairs page reads, among it a statistics repair's issue
+        type and, for a changed unit, both units.
 
         Do not use this tool to inspect a known entity or a narrow set of entities.
         Use ha_get_state for one entity, ha_get_entity for registry metadata, or

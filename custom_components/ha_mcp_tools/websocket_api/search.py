@@ -150,7 +150,7 @@ async def do_search(  # noqa: PLR0915
     entity_has_more = False
     filter_warnings: list[str] = []
     if SEARCH_TYPE_ENTITY in search_types:
-        # One deadline for every run of the frontend's code.
+        # When the Entities page's filters are stopped.
         deadline = hass.loop.time() + params.get("search_timeout", SEARCH_SECONDS)
         candidates = await _entities_passing_filters(
             hass, view, params, location, hidden, deadline, partial_reasons
@@ -158,16 +158,9 @@ async def do_search(  # noqa: PLR0915
         # Not before the filters: this can wait for Home Assistant, and ``hidden``
         # would then be older than the states they read.
         filter_warnings = await unknown_value_warnings(hass, view, params)
-        order, reasons = await find_entities(
-            hass,
-            view,
-            query_lower,
-            sorted(candidates),
-            _include_disabled(params),
-            params["ha_mcp_context"],
-            deadline,
+        order = await find_entities(
+            hass, view, query_lower, sorted(candidates), _include_disabled(params)
         )
-        partial_reasons.extend(reasons)
         entity_total = len(order)
         entities = [
             _entity_record(candidates[entity_id], view, registry_fields)
@@ -175,11 +168,7 @@ async def do_search(  # noqa: PLR0915
         ]
         entity_has_more = offset + len(entities) < entity_total
         if membership_requested and entities:
-            partial_reasons.extend(
-                await _add_membership(
-                    hass, view, entities, hidden, include_hidden, deadline
-                )
-            )
+            _add_membership(hass, view, entities, hidden, include_hidden)
 
     # --- Config surfaces (automations, scripts, scenes, helpers, entries) ----
     # One combined pagination window, mirroring the server's config branch.
@@ -596,23 +585,16 @@ def _entity_record(
     }
 
 
-async def _add_membership(
+def _add_membership(
     hass: HomeAssistant,
     view: _RegistryView,
     records: list[dict[str, Any]],
     hidden: set[str],
     include_hidden: bool,
-    deadline: float,
-) -> list[str]:
-    """Add ``is_group`` and ``member_entity_ids``, or return why they are
-    missing. The members are withheld when visibility or ``include_hidden``
-    leaves one of them out."""
-    try:
-        members = await group_members(
-            hass, view, [r["entity_id"] for r in records], deadline
-        )
-    except TimeoutError:
-        return [stopped("group members were not determined")]
+) -> None:
+    """Add ``is_group`` and ``member_entity_ids``. The members are withheld
+    when visibility or ``include_hidden`` leaves one of them out."""
+    members = group_members(hass, view, [r["entity_id"] for r in records])
     for record in records:
         ids = members[record["entity_id"]]
         record["is_group"] = ids is not None
@@ -623,7 +605,6 @@ async def _add_membership(
         ):
             continue
         record["member_entity_ids"] = ids
-    return []
 
 
 async def _search(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:

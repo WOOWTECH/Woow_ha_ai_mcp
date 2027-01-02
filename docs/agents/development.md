@@ -219,7 +219,7 @@ a group has a new copy, so it cannot accept one.
 `scripts/native_contract_ratchet.py` (in the commit hook and Fast Checks)
 fails a new or edited handwritten copy of a Home Assistant rule in
 `src/ha_mcp` or the component (#2632). `scripts/native_contract_scan.py` finds
-six kinds:
+seven kinds:
 
 - `core-value`: a value from one of Core's vocabularies, read from the
   installed Core, compared with the key it is kept under; a Core key such as
@@ -250,6 +250,15 @@ six kinds:
   of one of the `FrontendBuild` methods #2632 removed, which read the minified
   source or ran a piece of it (`module_body`, `export_where`,
   `export_definitions`, `run_expression`).
+- `discarded-reply`: an awaited call that stands as a statement of its own, so
+  Home Assistant's answer is thrown away: `run_ws_command`, `send_command` or
+  `call_service` on any object, or another public method of an object whose
+  name contains `client`, except its close and release calls
+  (`scripts/discarded_reply.py`). It also matches a call Home Assistant answers
+  with nothing and one sent only to see whether it is refused; those have no
+  answer to return and may be exceptions. Only `src/ha_mcp/tools/`,
+  `src/ha_mcp/client/` and the component are read, and an answer that is kept
+  and then left out of the result is not found.
 
 Copies in the frozen no-component routes are listed by file in
 `tests/src/unit/native_contract_baseline.json`, marked `frozen`. An entry
@@ -258,16 +267,17 @@ with what Core serves through the component. Each entry is keyed by its file,
 the definition around it and its exact expression, so a listed copy can be
 removed but not edited or moved to another definition or file, and a pull
 request that changes a file fails until it has converted every entry listed for
-that file; files it does not change keep theirs. Copies in a
-`no_component_only` function, or in a function or class the exceptions file
+that file; files it does not change keep theirs. A listed `discarded-reply` is
+the exception: it stays when other code in its file changes, and fails only
+when the call itself is edited or moved. Copies in a `no_component_only` function, or in a function or class the exceptions file
 lists under `frozen_routes` (with the call path that shows it serves only
 installations without the component), are marked `frozen`: those routes keep
 what they have and need no conversion, but a new copy in them fails.
 
 `tests/src/unit/native_contract_exceptions.yml` keeps the matches that are
-HA-MCP's own vocabulary or policy, or that pass on or disclose what Core sent,
-one expression per entry with a one-line reason. An entry is for what is
-verified on a live Home Assistant and has to be written by hand; a maintainer
+HA-MCP's own vocabulary or policy, that pass on or disclose what Core sent, or
+that are calls with no answer to return (see `discarded-reply`), one expression
+per entry with a one-line reason. An entry is for what is verified on a live Home Assistant and has to be written by hand; a maintainer
 approves each one before it is added. A match that guards a case no real
 client or installation reaches is deleted with its test, never listed. Editing
 a kept expression needs a fresh entry, an entry that matches nothing fails, and
@@ -350,6 +360,7 @@ The stable architectural map is:
 ```text
 src/ha_mcp/
 ├── server.py                    FastMCP server and lifecycle
+├── server_skills.py             Skill resources and the ha_get_skill_guide tool
 ├── server_instructions.py       Initialize instructions: skills, notices, owner text
 ├── __main__.py                  CLI and transport entrypoints
 ├── config.py                    Settings singleton, embedded connection, re-exports
@@ -359,7 +370,10 @@ src/ha_mcp/
 ├── config_overrides.py          Feature-flag and advanced override loader
 ├── config_backup.py             Auto-backup override loader
 ├── errors.py                    Structured error contract
+├── backup_manager.py            BackupManager and its per-client singleton
+├── backup_engine/               Capture, storage and restore parts of BackupManager
 ├── client/                      REST and WebSocket clients
+│   └── rest/                    Parts of HomeAssistantClient, one per API area
 ├── auth/                        OAuth provider and consent UI
 ├── tools/
 │   ├── registry.py              Lazy tool discovery
@@ -384,8 +398,11 @@ Concrete owners worth preserving in the map are
 `tools/best_practice_checker.py`, `utils/fuzzy_search.py`,
 `utils/skill_loader.py`, `utils/python_sandbox.py`, and
 `utils/kill_signal_diagnostics.py`.
+`tools/stored_items.py` reads and writes automations, scripts and scenes through
+Core's config editor, whose `config_version` is their `config_hash`.
 `utils/config_hash.py` is the shared optimistic-locking implementation for
-automation, script, scene, dashboard, and energy configuration.
+dashboard and energy configuration, and for those three where Core's editor
+cannot be reached.
 
 Registry label updates follow the shared [concurrency strategy](../registry-label-concurrency.md).
 
